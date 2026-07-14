@@ -120,6 +120,19 @@ export function normaliseImportId(type, shortId) {
   return `${base}${shortId}`;
 }
 
+/**
+ * Returns which of the given phrases appear as a case-insensitive substring
+ * of the title. Display-only — does NOT re-filter or affect the result set;
+ * the server-side title.search filter has already decided membership.
+ * @param {string} title
+ * @param {string[]} phrases
+ * @returns {string[]}
+ */
+export function matchedTitlePhrases(title, phrases) {
+  const lower = (title ?? '').toLowerCase();
+  return phrases.filter(p => lower.includes(p.toLowerCase()));
+}
+
 // ─── CSV helpers ─────────────────────────────────────────────────────────────
 
 /**

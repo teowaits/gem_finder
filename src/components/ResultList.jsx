@@ -41,8 +41,9 @@ export default function ResultList({
   fetchProgress,       // { fetched, total }
   contextNote,         // optional info/tip string shown above results
   importMatchMap,      // Map<work_id, string> — matched criterion label per work (import mode)
-  searchMode,          // 'topic'|'author'|'import' — drives mode-aware messages
+  searchMode,          // 'topic'|'author'|'import'|'title' — drives mode-aware messages
   authorAllWorks,      // bool — drives empty-state suggestion in author mode
+  titlePhrases,        // string[] — active title refinement phrases (display tags on cards)
   onExampleClick,      // (queryText: string) => void — landing page example pill handler
   exampleLoading,      // string|null — which example query is in-flight
 }) {
@@ -103,6 +104,7 @@ export default function ResultList({
   // Mode-aware idle and empty messages
   const idleMessage = {
     topic:  'Select topics and click Search\nto discover recent preprints.',
+    title:  'Enter title phrases and click Search\nto find matching preprints.',
     author: 'Find an author above and click Search\nto see their recent preprints.',
     import: 'Upload a CSV above and click Search\nto find matching preprints.',
   }[searchMode] ?? 'Click Search to begin.';
@@ -114,6 +116,9 @@ export default function ResultList({
     }
     if (searchMode === 'import') {
       return 'No results found.\nCheck that your IDs are valid, or extend the time window.';
+    }
+    if (searchMode === 'title') {
+      return 'No results found.\nTry different phrases, or extend the time window.';
     }
     // topic (default)
     return 'No results found.\nTry broadening to a parent Subfield, or extending the time window.';
@@ -488,6 +493,7 @@ export default function ResultList({
                 loadedProfiles={loadedProfiles}
                 setLoadedProfiles={setLoadedProfiles}
                 matchedCriterion={importMatchMap?.get(work.id) ?? null}
+                titlePhrases={titlePhrases}
               />
             ))}
           </>

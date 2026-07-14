@@ -1,14 +1,13 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { COLORS, FONTS, TIME_WINDOWS } from '../constants.js';
 import TopicSearch from './TopicSearch.jsx';
 import AuthorSearch from './AuthorSearch.jsx';
 import CsvImport from './CsvImport.jsx';
+import TitlePhraseInput from './TitlePhraseInput.jsx';
 
 /**
  * Left panel — mode tabs, mode-specific search UI, repository toggles,
  * time window selector, and Search / Cancel button.
- *
- * Author (Phase 4) and Import (Phase 5) modes render placeholders.
  */
 export default function SearchPanel({
   searchMode,       setSearchMode,
@@ -17,6 +16,8 @@ export default function SearchPanel({
   customFrom,       setCustomFrom,
   selectedTopics,   setSelectedTopics,
   topicBooleanMode, setTopicBooleanMode,
+  titlePhrases,     setTitlePhrases,
+  titleBooleanMode, setTitleBooleanMode,
   // author props
   authorQuery,      setAuthorQuery,
   confirmedAuthor,  setConfirmedAuthor,
@@ -29,11 +30,13 @@ export default function SearchPanel({
   onSearch,
   onCancel,
 }) {
+  const [titleRefineOpen, setTitleRefineOpen] = useState(false);
   const isSearching = phase === 'preflight' || phase === 'running';
   const disabled    = isSearching;
 
   const canSearch = (() => {
     const hasRepo = repositories.arxiv || repositories.chemrxiv;
+    if (searchMode === 'title') return hasRepo && titlePhrases.length > 0;
     if (!hasRepo) return false;
     if (searchMode === 'topic')  return selectedTopics.length > 0;
     if (searchMode === 'author') return confirmedAuthor !== null;
@@ -77,7 +80,7 @@ export default function SearchPanel({
     },
     tabs: {
       display: 'flex',
-      gap: 5,
+      gap: 4,
       marginBottom: 16,
     },
     tab: active => ({
@@ -88,7 +91,7 @@ export default function SearchPanel({
       borderRadius: 5,
       color: active ? COLORS.blueLight : COLORS.textMuted,
       fontFamily: FONTS.sans,
-      fontSize: 11,
+      fontSize: 10,
       fontWeight: active ? 600 : 400,
       cursor: disabled ? 'not-allowed' : 'pointer',
       transition: 'all 0.15s',
@@ -152,26 +155,82 @@ export default function SearchPanel({
       cursor: isSearching || canSearch ? 'pointer' : 'not-allowed',
       transition: 'all 0.15s',
     },
-    placeholder: {
-      fontSize: 12,
-      color: COLORS.textMuted,
+    refineToggle: {
+      display: 'flex',
+      alignItems: 'center',
+      gap: 6,
+      width: '100%',
+      marginTop: 12,
+      padding: '6px 0',
+      background: 'none',
+      border: 'none',
+      color: COLORS.blue,
       fontFamily: FONTS.sans,
-      fontStyle: 'italic',
+      fontSize: 11,
+      fontWeight: 500,
+      cursor: disabled ? 'not-allowed' : 'pointer',
+      textAlign: 'left',
+    },
+    refinePanel: {
+      marginTop: 8,
+      paddingTop: 10,
+      borderTop: `1px solid ${COLORS.border}`,
     },
   };
+
+  const TAB_LABELS = {
+    topic:  'Topic',
+    title:  'Title',
+    author: 'Author',
+    import: 'Import',
+  };
+
+  function TitleRefinement() {
+    const hasPhrases = titlePhrases.length > 0;
+    const open = titleRefineOpen || hasPhrases;
+
+    return (
+      <>
+        <button
+          type="button"
+          style={s.refineToggle}
+          onClick={() => !disabled && setTitleRefineOpen(v => !v)}
+          disabled={disabled}
+        >
+          {open ? '▾' : '+'} Refine by title
+          {hasPhrases && !titleRefineOpen && (
+            <span style={{ color: COLORS.textMuted, fontWeight: 400 }}>
+              ({titlePhrases.length} phrase{titlePhrases.length !== 1 ? 's' : ''})
+            </span>
+          )}
+        </button>
+        {open && (
+          <div style={s.refinePanel}>
+            <TitlePhraseInput
+              titlePhrases={titlePhrases}
+              setTitlePhrases={setTitlePhrases}
+              titleBooleanMode={titleBooleanMode}
+              setTitleBooleanMode={setTitleBooleanMode}
+              disabled={disabled}
+            />
+          </div>
+        )}
+      </>
+    );
+  }
 
   return (
     <div style={s.panel}>
       <div style={s.scroll}>
         {/* Mode tabs */}
         <div style={s.tabs}>
-          {['topic', 'author', 'import'].map(mode => (
+          {['topic', 'title', 'author', 'import'].map(mode => (
             <button
               key={mode}
               style={s.tab(searchMode === mode)}
               onClick={() => { if (!disabled) setSearchMode(mode); }}
             >
-              {mode.charAt(0).toUpperCase() + mode.slice(1)}
+              {TAB_LABELS[mode]}
             </button>
           ))}
         </div>
@@ -211,31 +270,48 @@ export default function SearchPanel({
               setSelectedTopics={setSelectedTopics}
               disabled={disabled}
             />
+            <TitleRefinement />
           </>
         )}
 
-        {searchMode === 'author' && (
-          <AuthorSearch
-            authorQuery={authorQuery}
-            setAuthorQuery={setAuthorQuery}
-            confirmedAuthor={confirmedAuthor}
-            setConfirmedAuthor={setConfirmedAuthor}
-            authorAllWorks={authorAllWorks}
-            setAuthorAllWorks={setAuthorAllWorks}
+        {searchMode === 'title' && (
+          <TitlePhraseInput
+            titlePhrases={titlePhrases}
+            setTitlePhrases={setTitlePhrases}
+            titleBooleanMode={titleBooleanMode}
+            setTitleBooleanMode={setTitleBooleanMode}
             disabled={disabled}
           />
         )}
 
+        {searchMode === 'author' && (
+          <>
+            <AuthorSearch
+              authorQuery={authorQuery}
+              setAuthorQuery={setAuthorQuery}
+              confirmedAuthor={confirmedAuthor}
+              setConfirmedAuthor={setConfirmedAuthor}
+              authorAllWorks={authorAllWorks}
+              setAuthorAllWorks={setAuthorAllWorks}
+              disabled={disabled}
+            />
+            <TitleRefinement />
+          </>
+        )}
+
         {searchMode === 'import' && (
-          <CsvImport
-            importedItems={importedItems}
-            setImportedItems={setImportedItems}
-            activeImportIds={activeImportIds}
-            setActiveImportIds={setActiveImportIds}
-            importAuthorScope={importAuthorScope}
-            setImportAuthorScope={setImportAuthorScope}
-            disabled={disabled}
-          />
+          <>
+            <CsvImport
+              importedItems={importedItems}
+              setImportedItems={setImportedItems}
+              activeImportIds={activeImportIds}
+              setActiveImportIds={setActiveImportIds}
+              importAuthorScope={importAuthorScope}
+              setImportAuthorScope={setImportAuthorScope}
+              disabled={disabled}
+            />
+            <TitleRefinement />
+          </>
         )}
 
         <div style={s.divider} />

@@ -58,6 +58,7 @@ export const PREFLIGHT_WARN_THRESHOLD = 250;
 export const DISAMBIGUATION_LIMIT     = 8;
 export const IMPORT_TOPIC_LIMIT       = 25;
 export const IMPORT_AUTHOR_LIMIT      = 25;
+export const MAX_TITLE_PHRASES        = 15;   // keeps combined filter string well under OpenAlex's ~4KB URL limit
 export const API_DELAY_MS             = 60;   // min ms between paginated requests
 
 // ─── ORCID ────────────────────────────────────────────────────────────────────

@@ -2,7 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { COLORS, FONTS } from '../constants.js';
 import StatusBadge from './StatusBadge.jsx';
 import AuthorProfile from './AuthorProfile.jsx';
-import { computeStatusIndicator, reconstructAbstract } from '../utils.js';
+import { computeStatusIndicator, reconstructAbstract, matchedTitlePhrases } from '../utils.js';
 
 function formatDate(dateStr) {
   if (!dateStr) return '';
@@ -29,6 +29,7 @@ export default function ResultCard({
   isSelected,
   onToggleSelect,
   matchedCriterion,
+  titlePhrases = [],
   loadedProfiles,
   setLoadedProfiles,
 }) {
@@ -39,6 +40,10 @@ export default function ResultCard({
 
   const status   = useMemo(() => computeStatusIndicator(work), [work]);
   const abstract = useMemo(() => reconstructAbstract(work.abstract_inverted_index), [work]);
+  const titleMatches = useMemo(
+    () => (titlePhrases.length > 0 ? matchedTitlePhrases(work.display_name, titlePhrases) : []),
+    [work.display_name, titlePhrases]
+  );
 
   const authors    = work.authorships ?? [];
   const first      = authors[0];
@@ -204,6 +209,18 @@ export default function ResultCard({
       fontFamily: FONTS.sans,
       lineHeight: 1.65,
     },
+    titleMatchTag: {
+      display: 'inline-block',
+      marginTop: 6,
+      marginRight: 6,
+      padding: '2px 7px',
+      backgroundColor: `${COLORS.blue}18`,
+      border: `1px solid ${COLORS.blue}40`,
+      borderRadius: 4,
+      fontSize: 10,
+      color: COLORS.blueLight,
+      fontFamily: FONTS.sans,
+    },
     matchTag: {
       display: 'inline-block',
       marginTop: 6,
@@ -365,6 +382,13 @@ export default function ResultCard({
               )}
             </>
           )}
+
+          {/* Title phrase match tags */}
+          {titleMatches.map(phrase => (
+            <span key={phrase} style={s.titleMatchTag}>
+              Title match: &ldquo;{phrase}&rdquo;
+            </span>
+          ))}
 
           {/* Import match tag (Phase 5) */}
           {matchedCriterion && (

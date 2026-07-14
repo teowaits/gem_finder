@@ -12,7 +12,7 @@ import ResultList from './components/ResultList.jsx';
 
 export default function App() {
   // ─── Search configuration ──────────────────────────────────────────────────
-  const [searchMode, setSearchMode]     = useState('topic');   // 'topic'|'author'|'import'
+  const [searchMode, setSearchMode]     = useState('topic');   // 'topic'|'author'|'import'|'title'
   const [repositories, setRepositories] = useState({ arxiv: true, chemrxiv: true });
   const [timeWindow, setTimeWindow]     = useState('2w');      // '1w'|'2w'|'1m'|'3m'|'custom'
   const [customFrom, setCustomFrom]     = useState(null);      // ISO string | null
@@ -20,6 +20,10 @@ export default function App() {
   // ─── Topic mode ───────────────────────────────────────────────────────────
   const [selectedTopics, setSelectedTopics]       = useState([]);   // [{ id, display_name, level, parentField }]
   const [topicBooleanMode, setTopicBooleanMode]   = useState('OR'); // 'OR' | 'AND'
+
+  // ─── Title phrase filter (standalone mode + refinement) ───────────────────
+  const [titlePhrases, setTitlePhrases]         = useState([]);   // string[]
+  const [titleBooleanMode, setTitleBooleanMode] = useState('OR'); // 'OR' | 'AND'
 
   // ─── Author mode (Phase 4) ────────────────────────────────────────────────
   const [authorQuery, setAuthorQuery]         = useState('');
@@ -75,11 +79,18 @@ export default function App() {
     );
     const needsSourceIds =
       searchMode === 'topic' ||
+      searchMode === 'title' ||
       (searchMode === 'import' &&
         activeImportItems.some(i => i.type === 'topic' || i.type === 'subfield'));
 
     if (needsSourceIds && sourceIds.length === 0) {
       setErrorMsg('Select at least one repository.');
+      setPhase('error');
+      return;
+    }
+
+    if (searchMode === 'title' && titlePhrases.length === 0) {
+      setErrorMsg('Enter at least one title phrase.');
       setPhase('error');
       return;
     }
@@ -111,6 +122,8 @@ export default function App() {
     try {
       if (searchMode === 'topic') {
         await runTopicSearch({ sourceIds, fromDate, topicBooleanMode, signal });
+      } else if (searchMode === 'title') {
+        await runTitleSearch({ sourceIds, fromDate, signal });
       } else if (searchMode === 'author') {
         await runAuthorSearch({ fromDate, signal });
       } else if (searchMode === 'import') {
@@ -135,7 +148,7 @@ export default function App() {
     setLogLine('Checking result count…');
 
     const count = await apiFetchPreflightCount(
-      { sourceIds, topicIds, topicBooleanMode, fromDate },
+      { sourceIds, topicIds, topicBooleanMode, titlePhrases, titleBooleanMode, fromDate },
       signal
     );
     setPreflightCount(count);
@@ -155,6 +168,45 @@ export default function App() {
       sourceIds,
       topicIds,
       topicBooleanMode,
+      titlePhrases,
+      titleBooleanMode,
+      fromDate,
+      signal,
+      onProgress: (fetched, total) => {
+        setFetchProgress({ fetched, total });
+        setLogLine(`Fetching results… ${fetched} of ${Math.min(total, RESULTS_CAP)}`);
+      },
+    });
+
+    setResults(works);
+    setPhase('done');
+    setLogLine('');
+  }
+
+  async function runTitleSearch({ sourceIds, fromDate, signal }) {
+    setPhase('preflight');
+    setLogLine('Checking result count…');
+
+    const count = await apiFetchPreflightCount(
+      { sourceIds, titlePhrases, titleBooleanMode, fromDate },
+      signal
+    );
+    setPreflightCount(count);
+
+    if (count === 0) {
+      setPhase('done');
+      setLogLine('');
+      setResults([]);
+      return;
+    }
+
+    setPhase('running');
+    setLogLine(`Fetching results… 0 of ${Math.min(count, RESULTS_CAP)}`);
+
+    const works = await fetchWorks({
+      sourceIds,
+      titlePhrases,
+      titleBooleanMode,
       fromDate,
       signal,
       onProgress: (fetched, total) => {
@@ -175,6 +227,8 @@ export default function App() {
 
     const works = await fetchWorks({
       authorIds: [confirmedAuthor.id],
+      titlePhrases,
+      titleBooleanMode,
       fromDate,
       signal,
       onProgress: (fetched, total) => {
@@ -232,7 +286,9 @@ export default function App() {
 
       setPhase('preflight');
       setLogLine('Checking result count…');
-      const count = await apiFetchPreflightCount({ sourceIds, topicIds, topicBooleanMode: 'OR', fromDate }, signal);
+      const count = await apiFetchPreflightCount({
+        sourceIds, topicIds, topicBooleanMode: 'OR', titlePhrases, titleBooleanMode, fromDate,
+      }, signal);
       setPreflightCount(count);
 
       if (count > 0) {
@@ -242,6 +298,8 @@ export default function App() {
           sourceIds,
           topicIds,
           topicBooleanMode: 'OR',
+          titlePhrases,
+          titleBooleanMode,
           fromDate,
           signal,
           onProgress: (fetched, total) => {
@@ -271,6 +329,8 @@ export default function App() {
       setLogLine('Fetching author results…');
       let authorWorks = await fetchWorks({
         authorIds,
+        titlePhrases,
+        titleBooleanMode,
         fromDate,
         signal,
         onProgress: (fetched, total) => {
@@ -446,6 +506,10 @@ export default function App() {
           setSelectedTopics={setSelectedTopics}
           topicBooleanMode={topicBooleanMode}
           setTopicBooleanMode={setTopicBooleanMode}
+          titlePhrases={titlePhrases}
+          setTitlePhrases={setTitlePhrases}
+          titleBooleanMode={titleBooleanMode}
+          setTitleBooleanMode={setTitleBooleanMode}
           authorQuery={authorQuery}         setAuthorQuery={setAuthorQuery}
           confirmedAuthor={confirmedAuthor}  setConfirmedAuthor={setConfirmedAuthor}
           authorAllWorks={authorAllWorks}    setAuthorAllWorks={setAuthorAllWorks}
@@ -478,6 +542,7 @@ export default function App() {
           importMatchMap={importMatchMap}
           searchMode={searchMode}
           authorAllWorks={authorAllWorks}
+          titlePhrases={titlePhrases}
           onExampleClick={handleExampleClick}
           exampleLoading={exampleLoading}
         />

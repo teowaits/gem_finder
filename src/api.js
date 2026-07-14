@@ -51,11 +51,31 @@ function isSubfieldId(id) {
 }
 
 /**
+ * Strips characters that break OpenAlex filter-string parsing when embedded
+ * in a title.search phrase: comma, colon, pipe, parentheses.
+ * These are filter-syntax metacharacters, not something a title.search value
+ * can escape — silently mangling the query is worse than silently trimming it,
+ * but the UI layer should warn the user BEFORE calling this (see below), not
+ * rely on this as the only signal.
+ */
+function sanitizeTitlePhrase(phrase) {
+  return phrase.replace(/[,:|()]/g, '').trim();
+}
+
+/**
  * @param {'OR'|'AND'} topicBooleanMode
  *   OR  — works matching ANY selected topic (default; uses | within filter key)
  *   AND — works matching ALL selected topics (each topic is a separate filter condition)
  */
-function buildWorksFilter({ sourceIds, topicIds, topicBooleanMode = 'OR', authorIds, fromDate }) {
+function buildWorksFilter({
+  sourceIds,
+  topicIds,
+  topicBooleanMode = 'OR',
+  authorIds,
+  fromDate,
+  titlePhrases,
+  titleBooleanMode = 'OR',
+}) {
   const parts = [];
 
   if (sourceIds?.length) {
@@ -84,6 +104,16 @@ function buildWorksFilter({ sourceIds, topicIds, topicBooleanMode = 'OR', author
   if (fromDate) {
     parts.push(`from_publication_date:${fromDate}`);
   }
+
+  if (titlePhrases?.length) {
+    const quoted = titlePhrases.map(p => `"${sanitizeTitlePhrase(p)}"`);
+    if (titleBooleanMode === 'AND') {
+      for (const p of quoted) parts.push(`title.search:${p}`);
+    } else {
+      parts.push(`title.search:${quoted.join('|')}`);
+    }
+  }
+
   parts.push('type:article');
 
   return parts.join(',');
@@ -172,8 +202,13 @@ export async function searchTopics(query, signal) {
  * @param {AbortSignal|undefined} signal
  * @returns {Promise<number>}
  */
-export async function preflightCount({ sourceIds, topicIds, topicBooleanMode, authorIds, fromDate }, signal) {
-  const filter = buildWorksFilter({ sourceIds, topicIds, topicBooleanMode, authorIds, fromDate });
+export async function preflightCount(
+  { sourceIds, topicIds, topicBooleanMode, authorIds, fromDate, titlePhrases, titleBooleanMode },
+  signal
+) {
+  const filter = buildWorksFilter({
+    sourceIds, topicIds, topicBooleanMode, authorIds, fromDate, titlePhrases, titleBooleanMode,
+  });
   const url =
     `${OPENALEX_BASE}/works` +
     `?filter=${encodeURIComponent(filter)}` +
@@ -209,10 +244,14 @@ export async function fetchWorks({
   topicBooleanMode,
   authorIds,
   fromDate,
+  titlePhrases,
+  titleBooleanMode,
   onProgress,
   signal,
 }) {
-  const filter = buildWorksFilter({ sourceIds, topicIds, topicBooleanMode, authorIds, fromDate });
+  const filter = buildWorksFilter({
+    sourceIds, topicIds, topicBooleanMode, authorIds, fromDate, titlePhrases, titleBooleanMode,
+  });
   const results = [];
   let page = 1;
   let reportedTotal = null;
