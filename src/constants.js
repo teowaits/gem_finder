@@ -61,6 +61,37 @@ export const IMPORT_AUTHOR_LIMIT      = 25;
 export const MAX_TITLE_PHRASES        = 15;   // keeps combined filter string well under OpenAlex's ~4KB URL limit
 export const API_DELAY_MS             = 60;   // min ms between paginated requests
 
+// ─── Preset title phrases (speed dial) ────────────────────────────────────────
+// Click-to-add shortcuts in Title mode and "Refine by title". Edit this list
+// in constants.js — each entry is a string or { label, phrase } for long text.
+// Example:
+//   'closed loop',
+//   { label: 'XC regularizers', phrase: 'Physical exact conditions as regularizers for exchange-correlation in solids and surface chemistry' },
+export const PRESET_TITLE_PHRASES = [
+'closed loop',
+'AI-driven',
+'ML-driven',
+'Autonomous',
+'Physics-informed',
+'Physics-aware',
+'Data-driven discovery',
+'High-throughput',
+'Generative',
+'De novo',
+'Inverse design',
+'Automated discovery',
+'Computational discovery',
+'Deep-learning',
+'Machine-learning',
+'Deep neural',
+'Deep feature',
+'Deep convolutional',
+'Neuromorphic',
+'Quantum-accellerated',
+'AI for Science',
+'AI4Science',
+];
+
 // ─── ORCID ────────────────────────────────────────────────────────────────────
 // Four groups of four digits separated by hyphens; last char may be X
 export const ORCID_PATTERN = /^\d{4}-\d{4}-\d{4}-\d{3}[\dX]$/;
@@ -68,6 +99,10 @@ export const ORCID_BASE_URL = 'https://orcid.org/';
 
 // ─── API ──────────────────────────────────────────────────────────────────────
 export const OPENALEX_BASE = 'https://api.openalex.org';
+
+// Free at https://openalex.org/settings/api — $1/day search budget vs $0.10 without.
+// Set in .env.local: VITE_OPENALEX_API_KEY=your_key_here
+export const OPENALEX_API_KEY = (import.meta.env.VITE_OPENALEX_API_KEY ?? '').trim();
 
 // ─── select= field lists ──────────────────────────────────────────────────────
 // Defines the exact ?select= string for every API call type.

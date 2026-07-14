@@ -6,6 +6,7 @@
 
 import {
   OPENALEX_BASE,
+  OPENALEX_API_KEY,
   SOURCE_IDS,
   SOURCE_NAME_MATCH,
   SELECTS,
@@ -20,6 +21,13 @@ function delay(ms) {
   return new Promise(resolve => setTimeout(resolve, ms));
 }
 
+/** Appends api_key when VITE_OPENALEX_API_KEY is set. */
+function withApiKey(url) {
+  if (!OPENALEX_API_KEY) return url;
+  const sep = url.includes('?') ? '&' : '?';
+  return `${url}${sep}api_key=${encodeURIComponent(OPENALEX_API_KEY)}`;
+}
+
 /**
  * Core fetch wrapper. Throws on non-2xx. Passes signal through.
  * @param {string} url
@@ -27,7 +35,7 @@ function delay(ms) {
  * @returns {Promise<Object>}
  */
 async function apiFetch(url, signal) {
-  const response = await fetch(url, { signal });
+  const response = await fetch(withApiKey(url), { signal });
   if (!response.ok) {
     const text = await response.text().catch(() => '');
     throw new Error(`OpenAlex ${response.status}: ${text.slice(0, 200)}`);
@@ -114,7 +122,12 @@ function buildWorksFilter({
     }
   }
 
-  parts.push('type:article');
+  // Repository preprints are type:preprint in OpenAlex — not type:article.
+  // Apply only when filtering by source; author-only queries omit this so
+  // "All works" can return journal articles as well as preprints.
+  if (sourceIds?.length) {
+    parts.push('type:preprint');
+  }
 
   return parts.join(',');
 }

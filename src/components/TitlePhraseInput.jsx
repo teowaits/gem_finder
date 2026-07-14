@@ -1,11 +1,23 @@
 import React, { useState } from 'react';
-import { COLORS, FONTS, MAX_TITLE_PHRASES } from '../constants.js';
+import { COLORS, FONTS, MAX_TITLE_PHRASES, PRESET_TITLE_PHRASES } from '../constants.js';
 
 const FILTER_SYNTAX_CHARS = /[,:|()]/;
 
 function sanitizePhrase(phrase) {
   return phrase.replace(/[,:|()]/g, '').trim();
 }
+
+/** Normalise preset entry to { label, phrase }. */
+function normalisePreset(entry) {
+  if (typeof entry === 'string') {
+    const phrase = entry.trim();
+    return { label: phrase, phrase };
+  }
+  const phrase = entry.phrase?.trim() ?? '';
+  return { label: entry.label?.trim() || phrase, phrase };
+}
+
+const PRESETS = PRESET_TITLE_PHRASES.map(normalisePreset).filter(p => p.phrase);
 
 /**
  * Phrase chip input with OR/AND toggle for title-phrase search.
@@ -29,6 +41,15 @@ export default function TitlePhraseInput({
     if (titlePhrases.some(p => p.toLowerCase() === cleaned.toLowerCase())) return;
     setTitlePhrases(prev => [...prev, cleaned]);
     setInput('');
+  }
+
+  function isPhraseActive(phrase) {
+    const cleaned = sanitizePhrase(phrase);
+    return titlePhrases.some(p => p.toLowerCase() === cleaned.toLowerCase());
+  }
+
+  function addPreset(phrase) {
+    addPhrase(phrase);
   }
 
   function removePhrase(index) {
@@ -118,6 +139,54 @@ export default function TitlePhraseInput({
               )}
             </span>
           ))}
+        </div>
+      )}
+
+      {PRESETS.length > 0 && (
+        <div style={{ marginBottom: 10 }}>
+          <span style={{
+            display: 'block',
+            fontSize: 10,
+            fontWeight: 600,
+            color: COLORS.textMuted,
+            fontFamily: FONTS.sans,
+            textTransform: 'uppercase',
+            letterSpacing: '0.06em',
+            marginBottom: 6,
+          }}>
+            Quick add
+          </span>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
+            {PRESETS.map(({ label, phrase }) => {
+              const active = isPhraseActive(phrase);
+              const blocked = disabled || atLimit || active;
+              return (
+                <button
+                  key={phrase}
+                  type="button"
+                  title={label !== phrase ? phrase : undefined}
+                  onClick={() => !blocked && addPreset(phrase)}
+                  disabled={blocked}
+                  style={{
+                    padding: '4px 10px',
+                    backgroundColor: active ? `${COLORS.blue}25` : COLORS.surface2,
+                    border: `1px solid ${active ? `${COLORS.blue}60` : COLORS.border2}`,
+                    borderRadius: 20,
+                    color: active ? COLORS.blueLight : COLORS.textSecondary,
+                    fontFamily: FONTS.sans,
+                    fontSize: 10,
+                    cursor: blocked ? 'not-allowed' : 'pointer',
+                    opacity: active ? 0.7 : 1,
+                    transition: 'all 0.15s',
+                    textAlign: 'left',
+                    lineHeight: 1.35,
+                  }}
+                >
+                  {active ? '✓ ' : '+ '}{label}
+                </button>
+              );
+            })}
+          </div>
         </div>
       )}
 
