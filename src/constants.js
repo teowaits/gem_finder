@@ -100,7 +100,10 @@ export const ORCID_BASE_URL = 'https://orcid.org/';
 // ─── API ──────────────────────────────────────────────────────────────────────
 export const OPENALEX_BASE = 'https://api.openalex.org';
 
-// Free at https://openalex.org/settings/api — $1/day search budget vs $0.10 without.
+// Free at https://openalex.org/settings/api — $1/day with a key vs ~$0.10 without.
+// For LOCAL DEV only. Prefer pasting a key in the app UI (persists in this browser).
+// NEVER set this in the public GitHub Pages / Actions build — a baked-in key would
+// be visible to every visitor and share one budget across all public traffic.
 // Set in .env.local: VITE_OPENALEX_API_KEY=your_key_here
 export const OPENALEX_API_KEY = (import.meta.env.VITE_OPENALEX_API_KEY ?? '').trim();
 

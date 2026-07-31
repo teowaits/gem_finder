@@ -5,10 +5,22 @@ import {
   preflightCount as apiFetchPreflightCount,
   fetchWorks,
   searchTopics,
+  setRuntimeApiKey,
+  checkApiKey,
 } from './api.js';
 import { getFromDate, normaliseImportId } from './utils.js';
 import SearchPanel from './components/SearchPanel.jsx';
 import ResultList from './components/ResultList.jsx';
+import ApiKeySettings from './components/ApiKeySettings.jsx';
+
+const API_KEY_STORAGE = 'gem_finder_openalex_api_key';
+const KEY_VALIDATE_DEBOUNCE_MS = 500;
+
+function isAuthOrBudgetError(msg) {
+  if (!msg) return false;
+  return /\b(401|403|429)\b/.test(msg) ||
+    /rate limit|insufficient budget|unauthorized|invalid.*key|api.?key/i.test(msg);
+}
 
 export default function App() {
   // ─── Search configuration ──────────────────────────────────────────────────
@@ -52,11 +64,77 @@ export default function App() {
   const [importMatchMap, setImportMatchMap]       = useState(new Map());        // Map<work_id, string> — matched criterion label per work
   const [exampleLoading, setExampleLoading]       = useState(null);             // query string of in-flight example click
 
+  // ─── OpenAlex API key (bring-your-own) ─────────────────────────────────────
+  const [userApiKey, setUserApiKey] = useState(
+    () => localStorage.getItem(API_KEY_STORAGE) || ''
+  );
+  const [keyStatus, setKeyStatus]             = useState(null); // null | 'checking' | 'valid' | 'invalid'
+  const [keyCredits, setKeyCredits]           = useState(null);
+  const [keyRemainingUsd, setKeyRemainingUsd] = useState(null);
+  const keyValidateAbortRef = useRef(null);
+  const keyValidateTimerRef = useRef(null);
+
   // ─── Startup warning ──────────────────────────────────────────────────────
   const [sourceWarning, setSourceWarning] = useState(null);
 
   // ─── Abort controller ─────────────────────────────────────────────────────
   const abortRef = useRef(null);
+
+  // ─── API key: persist + validate (debounced) ───────────────────────────────
+  useEffect(() => {
+    const trimmed = userApiKey.trim();
+
+    if (keyValidateTimerRef.current) clearTimeout(keyValidateTimerRef.current);
+    keyValidateAbortRef.current?.abort();
+
+    if (!trimmed) {
+      localStorage.removeItem(API_KEY_STORAGE);
+      setRuntimeApiKey('');
+      setKeyStatus(null);
+      setKeyCredits(null);
+      setKeyRemainingUsd(null);
+      return;
+    }
+
+    localStorage.setItem(API_KEY_STORAGE, trimmed);
+    // Optimistic attach — revoked immediately if validation fails, so a bad key
+    // never sits silently ready for a real search.
+    setRuntimeApiKey(trimmed);
+    setKeyStatus('checking');
+
+    keyValidateTimerRef.current = setTimeout(async () => {
+      keyValidateAbortRef.current = new AbortController();
+      try {
+        const result = await checkApiKey(trimmed, keyValidateAbortRef.current.signal);
+        if (result.valid) {
+          setRuntimeApiKey(trimmed);
+          setKeyStatus('valid');
+          setKeyCredits(result.creditsRemaining);
+          setKeyRemainingUsd(result.remainingUsd);
+        } else {
+          setRuntimeApiKey('');
+          setKeyStatus('invalid');
+          setKeyCredits(null);
+          setKeyRemainingUsd(null);
+        }
+      } catch (err) {
+        if (err.name === 'AbortError') return;
+        setRuntimeApiKey('');
+        setKeyStatus('invalid');
+        setKeyCredits(null);
+        setKeyRemainingUsd(null);
+      }
+    }, KEY_VALIDATE_DEBOUNCE_MS);
+
+    return () => {
+      if (keyValidateTimerRef.current) clearTimeout(keyValidateTimerRef.current);
+      keyValidateAbortRef.current?.abort();
+    };
+  }, [userApiKey]);
+
+  function clearApiKey() {
+    setUserApiKey('');
+  }
 
   // ─── Startup — verify source IDs (non-blocking) ───────────────────────────
   useEffect(() => {
@@ -135,7 +213,16 @@ export default function App() {
         setLogLine('');
       } else {
         setPhase('error');
-        setErrorMsg(err.message);
+        const hasUserKey = Boolean(userApiKey.trim()) && keyStatus === 'valid';
+        if (hasUserKey && isAuthOrBudgetError(err.message)) {
+          setErrorMsg(
+            'Your API key may be invalid or its daily budget is used up. ' +
+            'Remove it in Settings to fall back to the shared free tier, or ' +
+            'check it at openalex.org/settings/api.'
+          );
+        } else {
+          setErrorMsg(err.message);
+        }
       }
     }
   }
@@ -458,6 +545,19 @@ export default function App() {
       color: COLORS.textMuted,
       fontFamily: FONTS.sans,
     },
+    headerRight: {
+      display: 'flex',
+      alignItems: 'center',
+      gap: 12,
+    },
+    keyBanner: {
+      padding: '7px 24px',
+      backgroundColor: `${COLORS.green}12`,
+      borderBottom: `1px solid ${COLORS.green}40`,
+      fontSize: '12px',
+      color: COLORS.green,
+      fontFamily: FONTS.sans,
+    },
     body: {
       display: 'flex',
       flex: 1,
@@ -483,13 +583,26 @@ export default function App() {
       {sourceWarning && (
         <div style={s.warningBanner}>{sourceWarning}</div>
       )}
+      {keyStatus === 'valid' && (
+        <div style={s.keyBanner}>Using your OpenAlex key</div>
+      )}
 
       <header style={s.header}>
         <div style={s.headerLeft}>
           <span style={s.headerSuper}>OpenAlex · Preprint Finder</span>
           <span style={s.headerTitle}>Gem Finder</span>
         </div>
-        <span style={s.headerMeta}>arXiv · chemRxiv</span>
+        <div style={s.headerRight}>
+          <span style={s.headerMeta}>arXiv · chemRxiv</span>
+          <ApiKeySettings
+            userApiKey={userApiKey}
+            setUserApiKey={setUserApiKey}
+            keyStatus={keyStatus}
+            keyCredits={keyCredits}
+            keyRemainingUsd={keyRemainingUsd}
+            onClear={clearApiKey}
+          />
+        </div>
       </header>
 
       <div style={s.body}>

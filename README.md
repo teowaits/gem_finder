@@ -1,10 +1,10 @@
 # Gem Finder
 
-A private, browser-based tool for discovering **recent preprints on arXiv and chemRxiv** for editorial acquisition, powered by the [OpenAlex](https://openalex.org) open scholarly metadata API.
+A browser-based tool for discovering **recent preprints on arXiv and chemRxiv** for editorial acquisition, powered by the [OpenAlex](https://openalex.org) open scholarly metadata API.
+
+**Live:** [https://teowaits.github.io/gem_finder/](https://teowaits.github.io/gem_finder/)
 
 Given a topic, a title phrase, an author, or a list imported from a companion tool, the app surfaces preprints published within a configurable time window, displays publication-status indicators, shows on-demand author profiles, and exports selected results for review.
-
-> **Private tool** — intended to run locally or from a secure cloud location. Not deployed as a public page.
 
 ---
 
@@ -22,6 +22,23 @@ Given a topic, a title phrase, an author, or a list imported from a companion to
 
 ---
 
+## Using your own OpenAlex key
+
+OpenAlex is free but usage is metered. Without a key the shared free tier is enough for light use; Gem Finder's topic autocomplete, author search, and title-phrase search are **search-tier** calls ($0.001 each) and burn budget faster than list/filter calls.
+
+| Request type | Examples in Gem Finder | Cost per call |
+|--------------|------------------------|---------------|
+| List + filter | Topic/source/date filters, work pagination | $0.0001 |
+| Search | `title.search`, topic/subfield autocomplete | $0.001 |
+
+**On the public page:** open **API key** (gear) in the header, paste a free personal key from [openalex.org/settings/api](https://openalex.org/settings/api), and you're on your own **$1/day** budget (~1,000 search-tier calls). The key is validated immediately via OpenAlex's `/rate-limit` endpoint.
+
+**Where the key lives:** only in *this* browser (`localStorage`), and it is sent only to OpenAlex. There is no Gem Finder server — nothing is uploaded to us. Use **Clear key** in the same popover to remove it and fall back to the shared free tier.
+
+**Public deployment rule:** the GitHub Pages build must **never** bake in `VITE_OPENALEX_API_KEY`. A shared build-time key would be visible to every visitor and would share one budget across all public traffic. Visitors bring their own key in the UI instead. (The deploy workflow comments this as a hard constraint.)
+
+---
+
 ## Running Locally
 
 **Requirements:** Node.js 18+ and npm.
@@ -34,7 +51,7 @@ cd gem_finder
 # 2. Install dependencies
 npm install
 
-# 3. (Recommended) Add your OpenAlex API key
+# 3. (Optional, local only) Seed a key via env
 cp .env.example .env.local
 # Edit .env.local and set VITE_OPENALEX_API_KEY=…  (free at openalex.org/settings/api)
 
@@ -42,7 +59,7 @@ cp .env.example .env.local
 npm run dev
 ```
 
-Then open [http://localhost:5173](http://localhost:5173) in your browser.
+Then open [http://localhost:5173/gem_finder/](http://localhost:5173/gem_finder/) in your browser.
 
 ```bash
 # Build for production
@@ -52,12 +69,12 @@ npm run build
 npm run preview
 ```
 
-OpenAlex is free, but usage is metered. A free API key at [openalex.org/settings/api](https://openalex.org/settings/api) raises the daily budget from ~$0.10 to **$1/day** (~1,000 search-tier calls). Set `VITE_OPENALEX_API_KEY` in `.env.local` — all API calls pick it up automatically. Restart the dev server after changing the key.
+For local development you can either:
 
-| Request type | Examples in Gem Finder | Cost per call |
-|--------------|------------------------|---------------|
-| List + filter | Topic/source/date filters, work pagination | $0.0001 |
-| Search | `title.search`, topic/subfield autocomplete | $0.001 |
+1. Paste a key in the **API key** UI (same as the public page — stored in `localStorage`), or
+2. Set `VITE_OPENALEX_API_KEY` in `.env.local` so every request starts keyed without pasting. Restart the dev server after changing the env file.
+
+A user-entered key always takes precedence over the build-time env key. The public Pages build leaves the env var unset on purpose — do not add it as a GitHub Actions secret.
 
 Title-phrase search and topic autocomplete are **10× more expensive** per call than topic/source filtering. A title search uses at least two search-tier calls (pre-flight + fetch). Keep **Refine by title** collapsed when not in use — leftover phrases turn cheap topic queries into search-tier ones.
 
@@ -78,7 +95,7 @@ Use a plain string for short phrases, or `{ label, phrase }` when the button lab
 
 ## How It Works
 
-Every search mode goes through a single OpenAlex `/works` filter pipeline (`buildWorksFilter` in `api.js`). arXiv and chemRxiv are `primary_location.source.id` values — Gem Finder never calls those repositories directly.
+Every search mode goes through a single OpenAlex `/works` filter pipeline (`buildWorksFilter` in `api.js`). arXiv and chemRxiv are `primary_location.source.id` values — Gem Finder never calls those repositories directly. All API calls route through one `withApiKey()` helper; a runtime key (from the UI) or optional local env key is appended there — no per-call-site plumbing.
 
 1. **Source verification** — at startup, the hardcoded arXiv and chemRxiv source IDs are verified against the OpenAlex `/sources` endpoint. A non-blocking warning banner appears if either ID has changed.
 2. **Topic autocomplete** — queries the `/topics` and `/subfields` endpoints in parallel, merges results (subfields first), and presents a combined dropdown of up to 10 matches.
@@ -169,6 +186,7 @@ This tool was built with the assistance of [Claude Sonnet 4.6](https://www.anthr
 
 | Version | Date | Changes |
 |---------|------|---------|
+| **1.3.0** | 2026-07-31 | **Bring-your-own OpenAlex key** — header settings popover, `localStorage` persistence, `/rate-limit` validation, runtime `setRuntimeApiKey` chokepoint; public GitHub Pages deploy with **no** baked-in key |
 | **1.2.0** | 2026-07-14 | **Title-phrase search** — new Title mode and cross-mode **Refine by title** (OR/AND, stemmed `title.search`, sanitization warnings, result-card match tags); **preset phrases** via `PRESET_TITLE_PHRASES` quick-add; **preprint type fix** (`type:preprint` for repository searches); **OpenAlex API key** support via `VITE_OPENALEX_API_KEY` |
 | **1.1.0** | 2026-04-08 | **CSV import overhaul** — flexible column detection accepts headers from multiple companion-tool formats; no row limit on import; checkbox selection UI (top 25 pre-ticked, 25-item cap enforced live); OR label for topics; Repository only / All works scope toggle for authors |
 | **1.0.0** | 2026-04-08 | Initial release — topic search (OR/AND, subfield autocomplete, pre-flight check), author search (ORCID detection, disambiguation card, repository toggle), CSV import/export (shared schema), on-demand author profiles, publication status indicators, landing page with example topics |

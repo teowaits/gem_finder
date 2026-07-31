@@ -15,17 +15,55 @@ import {
   API_DELAY_MS,
 } from './constants.js';
 
+// ─── Runtime API key ──────────────────────────────────────────────────────────
+// Seeded from build-time env (local .env.local only). Public Pages builds leave
+// VITE_OPENALEX_API_KEY unset — visitors paste their own key via setRuntimeApiKey.
+// Precedence: user-entered key > build-time env key > no key.
+
+let runtimeApiKey = OPENALEX_API_KEY;
+
+/**
+ * Sets the OpenAlex API key used by all subsequent apiFetch calls.
+ * Pass empty string / null for key-less mode (does not re-seed from build-time env).
+ * @param {string|null|undefined} key
+ */
+export function setRuntimeApiKey(key) {
+  runtimeApiKey = (key ?? '').trim();
+}
+
+/**
+ * Validates an OpenAlex API key via GET /rate-limit.
+ * @param {string} key
+ * @param {AbortSignal|undefined} signal
+ * @returns {Promise<{ valid: boolean, creditsRemaining: number|null, remainingUsd: number|null }>}
+ */
+export async function checkApiKey(key, signal) {
+  const url =
+    `${OPENALEX_BASE}/rate-limit` +
+    `?api_key=${encodeURIComponent(key)}`;
+  // Bypass withApiKey — we pass the candidate key explicitly, not the runtime one.
+  const res = await fetch(url, { signal });
+  if (!res.ok) return { valid: false, creditsRemaining: null, remainingUsd: null };
+  const data = await res.json();
+  const rl = data?.rate_limit ?? {};
+  return {
+    valid: true,
+    creditsRemaining: typeof rl.credits_remaining === 'number' ? rl.credits_remaining : null,
+    remainingUsd: typeof rl.daily_remaining_usd === 'number' ? rl.daily_remaining_usd : null,
+  };
+}
+
 // ─── Internal helpers ─────────────────────────────────────────────────────────
 
 function delay(ms) {
   return new Promise(resolve => setTimeout(resolve, ms));
 }
 
-/** Appends api_key when VITE_OPENALEX_API_KEY is set. */
+/** Appends api_key when a runtime or build-time key is set. */
 function withApiKey(url) {
-  if (!OPENALEX_API_KEY) return url;
+  if (!runtimeApiKey) return url;
   const sep = url.includes('?') ? '&' : '?';
-  return `${url}${sep}api_key=${encodeURIComponent(OPENALEX_API_KEY)}`;
+  return `${url}${sep}api_key=${encodeURIComponent(runtimeApiKey)}`;
 }
 
 /**
