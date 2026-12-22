@@ -105,7 +105,7 @@ Every search mode goes through a single OpenAlex `/works` filter pipeline (`buil
 7. **Author profile** — triggered per card on demand. Three sequential API calls fetch the career summary, earliest work date, and recent venue history; results are cached in a session Map.
 8. **CSV import** — flexible column detection accepts headers from multiple companion-tool export formats (`openalex_id`, `OpenAlex ID`, `Open Alex ID`, `Name`, etc.; extra columns ignored). All rows are parsed without a hard cap; up to 25 can be selected via checkboxes (top 25 pre-ticked). Topic rows are fetched with OR (any matching topic area); author rows respect the Repository only / All works scope toggle. Passes are merged and deduplicated by OpenAlex Work ID. Title refinement, when active, narrows both topic and author passes.
 9. **Export** — selected cards are written to two CSVs: a detailed results file and a shared-schema author file compatible with journal-overlap and journal-profile-analyser.
-10. **alphaXiv link** — arXiv result cards include an outbound link to [alphaXiv](https://www.alphaxiv.org) (third-party discussion / AI overview). Very new papers may not appear there yet; the link is still shown when an arXiv ID can be derived.
+10. **alphaXiv link** — every arXiv result card includes **view on alphaXiv** (third-party overlay). Tooltip: “AI overview and discussion on alphaXiv, if any” — content may be empty for brand-new papers.
 
 When a preprint is later published, OpenAlex may merge it with the journal version and move the primary location off the repository. Those works then drop out of repository-scoped searches — intended behaviour for finding unpublished work.
 
@@ -190,6 +190,7 @@ This tool was built with the assistance of [Claude Sonnet 4.6](https://www.anthr
 
 | Version | Date | Changes |
 |---------|------|---------|
+| **1.5.1** | 2026-12-22 | Custom range note (“From this date to present”); results CSV includes `abstract`; alphaXiv link label/tooltip clarify overview may be empty |
 | **1.5.0** | 2026-12-22 | **bioRxiv and medRxiv** — selectable repositories (default still arXiv + chemRxiv); array DOI prefixes including `10.64898`; batched startup source verification; custom-range note for pre-December-2025 bio/med dates; clearer “newest 250 of N” pre-flight wording |
 | **1.4.0** | 2026-12-22 | **alphaXiv link-out** on arXiv result cards; **title phrase list loader** (Load / Paste / Export / Clear) replaces Quick add presets; shared phrase sanitizer strips `"`; request URL length guard |
 | **1.3.0** | 2026-07-31 | **Bring-your-own OpenAlex key** — header settings popover, `localStorage` persistence, `/rate-limit` validation, runtime `setRuntimeApiKey` chokepoint; public GitHub Pages deploy with **no** baked-in key |

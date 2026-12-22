@@ -411,7 +411,7 @@ export function parseImportCsv(text) {
  * Exports selected works as a detailed results CSV.
  * Columns: openalex_id, title, authors, first_author_institution, repository,
  *          submission_date, primary_topic, subfield, field, citation_count,
- *          status_indicator, doi, landing_page_url, notes
+ *          status_indicator, doi, landing_page_url, abstract, notes
  *
  * @param {Object[]} works  OpenAlex work objects
  * @returns {string}  CSV text
@@ -421,7 +421,7 @@ export function exportResultsCsv(works) {
     'openalex_id', 'title', 'authors', 'first_author_institution',
     'repository', 'submission_date', 'primary_topic', 'subfield',
     'field', 'citation_count', 'status_indicator', 'doi',
-    'landing_page_url', 'notes',
+    'landing_page_url', 'abstract', 'notes',
   ];
 
   const rows = works.map(work => {
@@ -445,6 +445,7 @@ export function exportResultsCsv(works) {
       computeStatusIndicator(work),
       work.doi ?? '',
       work.primary_location?.landing_page_url ?? '',
+      reconstructAbstract(work.abstract_inverted_index),
       '',
     ].map(escapeCsv);
   });

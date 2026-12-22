@@ -368,14 +368,26 @@ export default function SearchPanel({
         ))}
 
         {timeWindow === 'custom' && (
-          <input
-            type="date"
-            value={customFrom ?? ''}
-            onChange={e => setCustomFrom(e.target.value || null)}
-            disabled={disabled}
-            placeholder="From date"
-            style={s.customDateInput}
-          />
+          <>
+            <input
+              type="date"
+              value={customFrom ?? ''}
+              onChange={e => setCustomFrom(e.target.value || null)}
+              disabled={disabled}
+              placeholder="From date"
+              aria-label="From date"
+              style={s.customDateInput}
+            />
+            <p style={{
+              margin: '6px 0 0',
+              fontSize: 10,
+              color: COLORS.textMuted,
+              fontFamily: FONTS.sans,
+              lineHeight: 1.45,
+            }}>
+              From this date to present.
+            </p>
+          </>
         )}
 
         {showBioPrefixNote && (

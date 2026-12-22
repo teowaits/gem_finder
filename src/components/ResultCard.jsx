@@ -334,9 +334,9 @@ export default function ResultCard({
                   target="_blank"
                   rel="noopener noreferrer"
                   style={s.outboundLink}
-                  title="Discussion and AI overview on alphaXiv (third-party site)"
+                  title="AI overview and discussion on alphaXiv, if any"
                 >
-                  alphaXiv
+                  view on alphaXiv
                 </a>
               )}
             </div>
