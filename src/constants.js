@@ -24,7 +24,7 @@ export const FONTS = {
 };
 
 // ─── OpenAlex source IDs ──────────────────────────────────────────────────────
-// Verify at startup via GET /sources/{id} — display_name must match SOURCE_NAMES.
+// Verify at startup via GET /sources/{id} — display_name must contain SOURCE_NAME_MATCH.
 export const SOURCE_IDS = {
   arxiv:    'S4306400194',
   chemrxiv: 'S4393918830',  // verified 2026-04-07 — 58,596 works
@@ -35,6 +35,12 @@ export const SOURCE_IDS = {
 export const SOURCE_NAME_MATCH = {
   arxiv:    'arxiv',
   chemrxiv: 'chemrxiv',
+};
+
+// UI labels and verification-banner names (keys match SOURCE_IDS).
+export const SOURCE_LABELS = {
+  arxiv:    'arXiv',
+  chemrxiv: 'chemRxiv',
 };
 
 // ─── DOI prefixes ─────────────────────────────────────────────────────────────
@@ -59,38 +65,9 @@ export const DISAMBIGUATION_LIMIT     = 8;
 export const IMPORT_TOPIC_LIMIT       = 25;
 export const IMPORT_AUTHOR_LIMIT      = 25;
 export const MAX_TITLE_PHRASES        = 15;   // keeps combined filter string well under OpenAlex's ~4KB URL limit
+export const MAX_TITLE_PHRASE_LENGTH  = 150;  // per-phrase cap; long phrases blow the URL budget first
+export const MAX_REQUEST_URL_LENGTH   = 3500; // guard before sending the longest /works request
 export const API_DELAY_MS             = 60;   // min ms between paginated requests
-
-// ─── Preset title phrases (speed dial) ────────────────────────────────────────
-// Click-to-add shortcuts in Title mode and "Refine by title". Edit this list
-// in constants.js — each entry is a string or { label, phrase } for long text.
-// Example:
-//   'closed loop',
-//   { label: 'XC regularizers', phrase: 'Physical exact conditions as regularizers for exchange-correlation in solids and surface chemistry' },
-export const PRESET_TITLE_PHRASES = [
-'closed loop',
-'AI-driven',
-'ML-driven',
-'Autonomous',
-'Physics-informed',
-'Physics-aware',
-'Data-driven discovery',
-'High-throughput',
-'Generative',
-'De novo',
-'Inverse design',
-'Automated discovery',
-'Computational discovery',
-'Deep-learning',
-'Machine-learning',
-'Deep neural',
-'Deep feature',
-'Deep convolutional',
-'Neuromorphic',
-'Quantum-accellerated',
-'AI for Science',
-'AI4Science',
-];
 
 // ─── ORCID ────────────────────────────────────────────────────────────────────
 // Four groups of four digits separated by hyphens; last char may be X

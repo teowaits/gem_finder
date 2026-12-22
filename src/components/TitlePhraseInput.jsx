@@ -1,27 +1,26 @@
-import React, { useState } from 'react';
-import { COLORS, FONTS, MAX_TITLE_PHRASES, PRESET_TITLE_PHRASES } from '../constants.js';
+import React, { useRef, useState } from 'react';
+import { COLORS, FONTS, MAX_TITLE_PHRASES } from '../constants.js';
+import { sanitizeTitlePhrase, parsePhraseList } from '../utils.js';
 
-const FILTER_SYNTAX_CHARS = /[,:|()]/;
+const FILTER_SYNTAX_CHARS = /[,:|()"]/;
+const MAX_LIST_FILE_BYTES = 64 * 1024;
 
-function sanitizePhrase(phrase) {
-  return phrase.replace(/[,:|()]/g, '').trim();
+function downloadText(filename, content) {
+  const blob = new Blob([content], { type: 'text/plain;charset=utf-8;' });
+  const url  = URL.createObjectURL(blob);
+  const a    = document.createElement('a');
+  a.href     = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
 }
-
-/** Normalise preset entry to { label, phrase }. */
-function normalisePreset(entry) {
-  if (typeof entry === 'string') {
-    const phrase = entry.trim();
-    return { label: phrase, phrase };
-  }
-  const phrase = entry.phrase?.trim() ?? '';
-  return { label: entry.label?.trim() || phrase, phrase };
-}
-
-const PRESETS = PRESET_TITLE_PHRASES.map(normalisePreset).filter(p => p.phrase);
 
 /**
  * Phrase chip input with OR/AND toggle for title-phrase search.
  * Used in Title mode and as a refinement filter in other modes.
+ * Supports loading / pasting / exporting phrase lists (client-side only).
  */
 export default function TitlePhraseInput({
   titlePhrases,
@@ -30,30 +29,87 @@ export default function TitlePhraseInput({
   setTitleBooleanMode,
   disabled,
 }) {
-  const [input, setInput] = useState('');
+  const [input, setInput]             = useState('');
+  const [pasteOpen, setPasteOpen]     = useState(false);
+  const [pasteText, setPasteText]     = useState('');
+  const [loadStatus, setLoadStatus]   = useState(null); // { label, count, notices, edited }
+  const [loadError, setLoadError]     = useState('');
+  const fileInputRef = useRef(null);
 
   const atLimit = titlePhrases.length >= MAX_TITLE_PHRASES;
   const showSanitizeWarn = FILTER_SYNTAX_CHARS.test(input);
+  const exampleHref = `${import.meta.env.BASE_URL}examples/title-phrases.example.txt`;
+
+  function markEdited() {
+    setLoadStatus(prev => (prev && !prev.edited ? { ...prev, edited: true } : prev));
+  }
+
+  function applyParsed({ phrases, notices }, label) {
+    setTitlePhrases(phrases);
+    setLoadStatus({ label, count: phrases.length, notices, edited: false });
+    setLoadError('');
+    setPasteOpen(false);
+    setPasteText('');
+  }
+
+  function handleFile(file) {
+    if (!file) return;
+    setLoadError('');
+
+    if (file.size > MAX_LIST_FILE_BYTES) {
+      setLoadError('File is too large (max 64 KB).');
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      const text = String(reader.result ?? '');
+      if (text.includes('\0')) {
+        setLoadError('File contains invalid (NUL) bytes and cannot be loaded.');
+        if (fileInputRef.current) fileInputRef.current.value = '';
+        return;
+      }
+      const parsed = parsePhraseList(text, file.name);
+      applyParsed(parsed, file.name);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    };
+    reader.onerror = () => {
+      setLoadError('Could not read that file.');
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    };
+    reader.readAsText(file, 'UTF-8');
+  }
+
+  function handlePasteLoad() {
+    const parsed = parsePhraseList(pasteText, 'pasted.txt');
+    applyParsed(parsed, 'pasted list');
+  }
+
+  function handleExport() {
+    if (titlePhrases.length === 0) return;
+    downloadText('title-phrases.txt', titlePhrases.join('\n') + '\n');
+  }
+
+  function handleClearAll() {
+    setTitlePhrases([]);
+    setLoadStatus(null);
+    setLoadError('');
+    setInput('');
+  }
 
   function addPhrase(raw) {
-    const cleaned = sanitizePhrase(raw);
+    const cleaned = sanitizeTitlePhrase(raw);
     if (!cleaned || atLimit) return;
     if (titlePhrases.some(p => p.toLowerCase() === cleaned.toLowerCase())) return;
     setTitlePhrases(prev => [...prev, cleaned]);
     setInput('');
-  }
-
-  function isPhraseActive(phrase) {
-    const cleaned = sanitizePhrase(phrase);
-    return titlePhrases.some(p => p.toLowerCase() === cleaned.toLowerCase());
-  }
-
-  function addPreset(phrase) {
-    addPhrase(phrase);
+    markEdited();
   }
 
   function removePhrase(index) {
     setTitlePhrases(prev => prev.filter((_, i) => i !== index));
+    markEdited();
   }
 
   function handleKeyDown(e) {
@@ -64,6 +120,19 @@ export default function TitlePhraseInput({
       setInput('');
     }
   }
+
+  const btnStyle = {
+    padding: '4px 9px',
+    backgroundColor: COLORS.surface2,
+    border: `1px solid ${COLORS.border2}`,
+    borderRadius: 5,
+    color: COLORS.textSecondary,
+    fontFamily: FONTS.sans,
+    fontSize: 10,
+    fontWeight: 500,
+    cursor: disabled ? 'not-allowed' : 'pointer',
+    opacity: disabled ? 0.55 : 1,
+  };
 
   return (
     <div>
@@ -142,53 +211,150 @@ export default function TitlePhraseInput({
         </div>
       )}
 
-      {PRESETS.length > 0 && (
-        <div style={{ marginBottom: 10 }}>
-          <span style={{
-            display: 'block',
-            fontSize: 10,
-            fontWeight: 600,
-            color: COLORS.textMuted,
-            fontFamily: FONTS.sans,
-            textTransform: 'uppercase',
-            letterSpacing: '0.06em',
-            marginBottom: 6,
-          }}>
-            Quick add
-          </span>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
-            {PRESETS.map(({ label, phrase }) => {
-              const active = isPhraseActive(phrase);
-              const blocked = disabled || atLimit || active;
-              return (
-                <button
-                  key={phrase}
-                  type="button"
-                  title={label !== phrase ? phrase : undefined}
-                  onClick={() => !blocked && addPreset(phrase)}
-                  disabled={blocked}
-                  style={{
-                    padding: '4px 10px',
-                    backgroundColor: active ? `${COLORS.blue}25` : COLORS.surface2,
-                    border: `1px solid ${active ? `${COLORS.blue}60` : COLORS.border2}`,
-                    borderRadius: 20,
-                    color: active ? COLORS.blueLight : COLORS.textSecondary,
-                    fontFamily: FONTS.sans,
-                    fontSize: 10,
-                    cursor: blocked ? 'not-allowed' : 'pointer',
-                    opacity: active ? 0.7 : 1,
-                    transition: 'all 0.15s',
-                    textAlign: 'left',
-                    lineHeight: 1.35,
-                  }}
-                >
-                  {active ? '✓ ' : '+ '}{label}
-                </button>
-              );
-            })}
+      {/* Phrase-list controls (replaces Quick add) */}
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginBottom: 8 }}>
+        <button
+          type="button"
+          style={btnStyle}
+          disabled={disabled}
+          aria-label="Load title phrase list from a file"
+          onClick={() => !disabled && fileInputRef.current?.click()}
+        >
+          Load list…
+        </button>
+        <button
+          type="button"
+          style={btnStyle}
+          disabled={disabled}
+          aria-label="Paste a title phrase list"
+          onClick={() => { if (!disabled) { setPasteOpen(v => !v); setLoadError(''); } }}
+        >
+          Paste…
+        </button>
+        <button
+          type="button"
+          style={btnStyle}
+          disabled={disabled || titlePhrases.length === 0}
+          aria-label="Export current title phrases as a text file"
+          onClick={() => !disabled && handleExport()}
+        >
+          Export list
+        </button>
+        <button
+          type="button"
+          style={btnStyle}
+          disabled={disabled || titlePhrases.length === 0}
+          aria-label="Clear all title phrases"
+          onClick={() => !disabled && handleClearAll()}
+        >
+          Clear all
+        </button>
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept=".txt,.csv,text/plain,text/csv"
+          style={{ display: 'none' }}
+          onChange={e => handleFile(e.target.files?.[0])}
+        />
+      </div>
+
+      {pasteOpen && (
+        <div style={{
+          marginBottom: 8,
+          padding: 8,
+          backgroundColor: COLORS.surface2,
+          border: `1px solid ${COLORS.border2}`,
+          borderRadius: 6,
+        }}>
+          <textarea
+            value={pasteText}
+            onChange={e => setPasteText(e.target.value)}
+            disabled={disabled}
+            rows={5}
+            placeholder="One phrase per line…"
+            aria-label="Paste title phrases, one per line"
+            style={{
+              width: '100%',
+              padding: '6px 8px',
+              backgroundColor: COLORS.bg,
+              border: `1px solid ${COLORS.border2}`,
+              borderRadius: 5,
+              color: COLORS.textPrimary,
+              fontFamily: FONTS.mono,
+              fontSize: 11,
+              outline: 'none',
+              resize: 'vertical',
+            }}
+          />
+          <div style={{ display: 'flex', gap: 5, marginTop: 6 }}>
+            <button
+              type="button"
+              style={btnStyle}
+              disabled={disabled || !pasteText.trim()}
+              aria-label="Load pasted title phrases"
+              onClick={() => !disabled && handlePasteLoad()}
+            >
+              Load
+            </button>
+            <button
+              type="button"
+              style={btnStyle}
+              disabled={disabled}
+              aria-label="Cancel paste panel"
+              onClick={() => { setPasteOpen(false); setPasteText(''); }}
+            >
+              Cancel
+            </button>
           </div>
         </div>
       )}
+
+      {loadError && (
+        <p style={{
+          margin: '0 0 8px',
+          fontSize: 10,
+          color: COLORS.red,
+          fontFamily: FONTS.sans,
+          lineHeight: 1.4,
+        }}>
+          {loadError}
+        </p>
+      )}
+
+      {loadStatus && (
+        <div style={{
+          margin: '0 0 8px',
+          fontSize: 10,
+          color: COLORS.textSecondary,
+          fontFamily: FONTS.sans,
+          lineHeight: 1.45,
+        }}>
+          <p style={{ margin: 0 }}>
+            Loaded {loadStatus.label}, {loadStatus.count} phrase{loadStatus.count !== 1 ? 's' : ''}
+            {loadStatus.edited ? ' (edited)' : ''}
+          </p>
+          {loadStatus.notices?.map((n, i) => (
+            <p key={i} style={{ margin: '3px 0 0', color: COLORS.amberLight }}>{n}</p>
+          ))}
+        </div>
+      )}
+
+      <p style={{
+        margin: '0 0 8px',
+        fontSize: 10,
+        color: COLORS.textMuted,
+        fontFamily: FONTS.sans,
+        lineHeight: 1.45,
+      }}>
+        The file is read in your browser and never uploaded.{' '}
+        <a
+          href={exampleHref}
+          download="title-phrases.example.txt"
+          style={{ color: COLORS.blue }}
+        >
+          Download example
+        </a>
+      </p>
 
       <input
         value={input}
@@ -229,7 +395,7 @@ export default function TitlePhraseInput({
           fontFamily: FONTS.sans,
           lineHeight: 1.4,
         }}>
-          Commas, colons, pipes, and parentheses aren&apos;t supported in title search and will be removed.
+          Commas, colons, pipes, parentheses, and quotes aren&apos;t supported in title search and will be removed.
         </p>
       )}
 
@@ -241,6 +407,7 @@ export default function TitlePhraseInput({
         lineHeight: 1.45,
       }}>
         Matches include word variants (e.g. &ldquo;closed loop&rdquo; also matches &ldquo;closing loops&rdquo;).
+        Applies to all selected repositories. For platform-specific lists, search one repository at a time.
       </p>
     </div>
   );

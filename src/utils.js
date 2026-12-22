@@ -1,4 +1,22 @@
-import { DOI_PREFIXES } from './constants.js';
+import {
+  DOI_PREFIXES,
+  MAX_TITLE_PHRASES,
+  MAX_TITLE_PHRASE_LENGTH,
+} from './constants.js';
+
+// ─── Title-phrase sanitizer ───────────────────────────────────────────────────
+
+/**
+ * Strips characters that break OpenAlex filter-string parsing when embedded
+ * in a title.search phrase: comma, colon, pipe, parentheses, and straight
+ * double quotes (phrases are wrapped in "…" in the filter).
+ * Shared by the chip input, phrase-list loader, and filter builder.
+ * @param {string} phrase
+ * @returns {string}
+ */
+export function sanitizeTitlePhrase(phrase) {
+  return String(phrase ?? '').replace(/[,:|()"]/g, '').trim();
+}
 
 // ─── Abstract reconstruction ──────────────────────────────────────────────────
 
@@ -33,6 +51,136 @@ export function isPreprintDoi(doi) {
     normalised.startsWith(DOI_PREFIXES.arxiv) ||
     normalised.startsWith(DOI_PREFIXES.chemrxiv)
   );
+}
+
+/**
+ * Derives an arXiv ID from a work's DOI or landing-page URL.
+ * Strips a trailing version suffix (e.g. v2). Returns null if neither source works.
+ * @param {Object} work
+ * @returns {string|null}
+ */
+export function getArxivId(work) {
+  if (!work) return null;
+
+  const stripVersion = id => id.replace(/v\d+$/i, '');
+
+  if (work.doi) {
+    const normalised = work.doi.replace(/^https?:\/\/doi\.org\//i, '');
+    const m = normalised.match(/^10\.48550\/arxiv\.(.+)$/i);
+    if (m) return stripVersion(m[1]);
+  }
+
+  const landing = work.primary_location?.landing_page_url;
+  if (typeof landing === 'string') {
+    const m = landing.match(/arxiv\.org\/abs\/([^/?#]+)/i);
+    if (m) return stripVersion(m[1]);
+  }
+
+  return null;
+}
+
+/**
+ * alphaXiv discussion URL for an arXiv work, or null.
+ * @param {Object} work
+ * @returns {string|null}
+ */
+export function alphaxivUrl(work) {
+  const id = getArxivId(work);
+  return id ? `https://www.alphaxiv.org/abs/${id}` : null;
+}
+
+/**
+ * Parses a title-phrase list from plain text or CSV.
+ * Pure and side-effect free.
+ *
+ * @param {string} text
+ * @param {string} [fileName='list.txt']  Used only to choose .csv vs line-based parsing
+ * @returns {{ phrases: string[], notices: string[] }}
+ */
+export function parsePhraseList(text, fileName = 'list.txt') {
+  const notices = [];
+  let raw = String(text ?? '');
+  // Strip UTF-8 BOM
+  if (raw.charCodeAt(0) === 0xfeff) raw = raw.slice(1);
+
+  const isCsv = /\.csv$/i.test(fileName);
+  let candidates = [];
+
+  if (isCsv) {
+    const lines = raw.split(/\r?\n/).filter(line => line.trim().length > 0);
+    if (lines.length === 0) return { phrases: [], notices };
+    let start = 0;
+    const firstCell = parseCsvLine(lines[0])[0]?.trim().toLowerCase() ?? '';
+    if (firstCell === 'phrase' || firstCell === 'phrases' || firstCell === 'title phrase') {
+      start = 1;
+    }
+    for (let i = start; i < lines.length; i++) {
+      const cell = parseCsvLine(lines[i])[0] ?? '';
+      candidates.push(cell);
+    }
+  } else {
+    for (const line of raw.split(/\r?\n/)) {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith('#')) continue;
+      candidates.push(trimmed);
+    }
+  }
+
+  let modifiedCount = 0;
+  let tooLongCount = 0;
+  const sanitized = [];
+  for (const rawPhrase of candidates) {
+    const cleaned = sanitizeTitlePhrase(rawPhrase);
+    if (!cleaned) continue;
+    if (cleaned.length > MAX_TITLE_PHRASE_LENGTH) {
+      tooLongCount++;
+      continue;
+    }
+    if (cleaned !== String(rawPhrase ?? '').trim()) modifiedCount++;
+    sanitized.push(cleaned);
+  }
+
+  if (modifiedCount > 0) {
+    notices.push(
+      `${modifiedCount} phrase${modifiedCount !== 1 ? 's were' : ' was'} modified ` +
+      `(removed commas, colons, pipes, parentheses, or quotes).`
+    );
+  }
+  if (tooLongCount > 0) {
+    notices.push(
+      `Skipped ${tooLongCount} phrase${tooLongCount !== 1 ? 's' : ''} longer than ` +
+      `${MAX_TITLE_PHRASE_LENGTH} characters.`
+    );
+  }
+
+  // De-duplicate case-insensitively, keep first occurrence
+  const seen = new Set();
+  const unique = [];
+  let dupCount = 0;
+  for (const p of sanitized) {
+    const key = p.toLowerCase();
+    if (seen.has(key)) {
+      dupCount++;
+      continue;
+    }
+    seen.add(key);
+    unique.push(p);
+  }
+  if (dupCount > 0) {
+    notices.push(
+      `Dropped ${dupCount} duplicate phrase${dupCount !== 1 ? 's' : ''} ` +
+      `(case-insensitive).`
+    );
+  }
+
+  if (unique.length > MAX_TITLE_PHRASES) {
+    notices.push(
+      `File has ${unique.length} phrases; loaded the first ${MAX_TITLE_PHRASES}.`
+    );
+    return { phrases: unique.slice(0, MAX_TITLE_PHRASES), notices };
+  }
+
+  return { phrases: unique, notices };
 }
 
 // ─── Publication status indicator ────────────────────────────────────────────

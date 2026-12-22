@@ -1,0 +1,16 @@
+# Gem Finder — title phrase list example
+# One phrase per line. Lines starting with # are comments.
+# Blank lines are ignored. Up to 15 phrases are loaded.
+# Characters , : | ( ) " are removed from each phrase.
+#
+# For platform-specific lists, keep one file per repository
+# and load the right one before searching.
+
+closed loop
+AI-driven
+Physics-informed
+High-throughput
+Generative
+Inverse design
+Machine-learning
+AI for Science

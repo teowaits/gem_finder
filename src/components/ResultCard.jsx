@@ -2,7 +2,12 @@ import React, { useState, useMemo } from 'react';
 import { COLORS, FONTS } from '../constants.js';
 import StatusBadge from './StatusBadge.jsx';
 import AuthorProfile from './AuthorProfile.jsx';
-import { computeStatusIndicator, reconstructAbstract, matchedTitlePhrases } from '../utils.js';
+import {
+  computeStatusIndicator,
+  reconstructAbstract,
+  matchedTitlePhrases,
+  alphaxivUrl,
+} from '../utils.js';
 
 function formatDate(dateStr) {
   if (!dateStr) return '';
@@ -54,6 +59,7 @@ export default function ResultCard({
   const landingUrl = work.primary_location?.landing_page_url;
   const sourceName = normaliseSourceName(work.primary_location?.source?.display_name);
   const doi        = normaliseDoi(work.doi);
+  const alphaUrl   = alphaxivUrl(work);
 
   // Primary topic path
   const primaryPath = [
@@ -146,6 +152,12 @@ export default function ResultCard({
       fontFamily: FONTS.mono,
       textDecoration: 'none',
       wordBreak: 'break-all',
+    },
+    outboundLink: {
+      color: COLORS.blue,
+      fontSize: 11,
+      fontFamily: FONTS.sans,
+      textDecoration: 'none',
     },
     authorsList: {
       marginTop: 5,
@@ -302,8 +314,8 @@ export default function ResultCard({
             </div>
           )}
 
-          {/* Source tag + DOI */}
-          {(sourceName || doi) && (
+          {/* Source tag + DOI + alphaXiv (arXiv only) */}
+          {(sourceName || doi || alphaUrl) && (
             <div style={s.sourceRow}>
               {sourceName && <span style={s.sourceTag}>{sourceName}</span>}
               {doi && (
@@ -314,6 +326,17 @@ export default function ResultCard({
                   style={s.doiLink}
                 >
                   {doi}
+                </a>
+              )}
+              {alphaUrl && (
+                <a
+                  href={alphaUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style={s.outboundLink}
+                  title="Discussion and AI overview on alphaXiv (third-party site)"
+                >
+                  alphaXiv
                 </a>
               )}
             </div>

@@ -9,11 +9,14 @@ import {
   OPENALEX_API_KEY,
   SOURCE_IDS,
   SOURCE_NAME_MATCH,
+  SOURCE_LABELS,
   SELECTS,
   RESULTS_CAP,
   DISAMBIGUATION_LIMIT,
   API_DELAY_MS,
+  MAX_REQUEST_URL_LENGTH,
 } from './constants.js';
+import { sanitizeTitlePhrase } from './utils.js';
 
 // ─── Runtime API key ──────────────────────────────────────────────────────────
 // Seeded from build-time env (local .env.local only). Public Pages builds leave
@@ -97,18 +100,6 @@ function isSubfieldId(id) {
 }
 
 /**
- * Strips characters that break OpenAlex filter-string parsing when embedded
- * in a title.search phrase: comma, colon, pipe, parentheses.
- * These are filter-syntax metacharacters, not something a title.search value
- * can escape — silently mangling the query is worse than silently trimming it,
- * but the UI layer should warn the user BEFORE calling this (see below), not
- * rely on this as the only signal.
- */
-function sanitizeTitlePhrase(phrase) {
-  return phrase.replace(/[,:|()]/g, '').trim();
-}
-
-/**
  * @param {'OR'|'AND'} topicBooleanMode
  *   OR  — works matching ANY selected topic (default; uses | within filter key)
  *   AND — works matching ALL selected topics (each topic is a separate filter condition)
@@ -170,11 +161,32 @@ function buildWorksFilter({
   return parts.join(',');
 }
 
+/**
+ * Builds the longest /works request URL (full works select + sort + page).
+ * Throws a user-facing Error if the encoded URL exceeds MAX_REQUEST_URL_LENGTH.
+ */
+function buildWorksRequestUrl(filter, { perPage = 200, page = 1, select = SELECTS.works } = {}) {
+  const url =
+    `${OPENALEX_BASE}/works` +
+    `?filter=${encodeURIComponent(filter)}` +
+    `&per_page=${perPage}` +
+    `&page=${page}` +
+    `&select=${select}` +
+    `&sort=publication_date:desc`;
+
+  if (url.length > MAX_REQUEST_URL_LENGTH) {
+    throw new Error(
+      'Title phrases are too long to search; shorten or remove some'
+    );
+  }
+  return url;
+}
+
 // ─── Startup verification ─────────────────────────────────────────────────────
 
 /**
- * Verifies that the hardcoded arXiv and chemRxiv source IDs still resolve to
- * the expected display_name values. Non-blocking — callers show a warning banner.
+ * Verifies that the hardcoded source IDs still resolve to the expected
+ * display_name values. Non-blocking — callers show a warning banner.
  *
  * @returns {Promise<string|null>}  Warning string, or null if all IDs are valid.
  */
@@ -189,11 +201,13 @@ export async function verifySourceIds() {
       const nameOk = data.display_name?.toLowerCase().includes(SOURCE_NAME_MATCH[key]);
       if (!nameOk) {
         warnings.push(
-          `${key} source ID may have changed (got "${data.display_name}")`
+          `${SOURCE_LABELS[key] ?? key} source ID may have changed (got "${data.display_name}")`
         );
       }
     } catch {
-      warnings.push(`Could not verify ${SOURCE_NAMES[key]} source ID (${id})`);
+      warnings.push(
+        `Could not verify ${SOURCE_LABELS[key] ?? key} source ID (${id})`
+      );
     }
   }
 
@@ -260,11 +274,14 @@ export async function preflightCount(
   const filter = buildWorksFilter({
     sourceIds, topicIds, topicBooleanMode, authorIds, fromDate, titlePhrases, titleBooleanMode,
   });
-  const url =
-    `${OPENALEX_BASE}/works` +
-    `?filter=${encodeURIComponent(filter)}` +
-    `&per_page=1` +
-    `&select=${SELECTS.preflightCount}`;
+  // Guard against the longest works URL (not the short preflight one) so typed
+  // and loaded phrases both fail before any request that would 414.
+  buildWorksRequestUrl(filter);
+  const url = buildWorksRequestUrl(filter, {
+    perPage: 1,
+    page: 1,
+    select: SELECTS.preflightCount,
+  });
 
   const data = await apiFetch(url, signal);
   return data.meta?.count ?? 0;
@@ -312,13 +329,7 @@ export async function fetchWorks({
       throw new DOMException('Fetch cancelled', 'AbortError');
     }
 
-    const url =
-      `${OPENALEX_BASE}/works` +
-      `?filter=${encodeURIComponent(filter)}` +
-      `&per_page=200` +
-      `&page=${page}` +
-      `&select=${SELECTS.works}` +
-      `&sort=publication_date:desc`;
+    const url = buildWorksRequestUrl(filter, { perPage: 200, page });
 
     const data = await apiFetch(url, signal);
 

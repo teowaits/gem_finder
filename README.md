@@ -13,7 +13,7 @@ Given a topic, a title phrase, an author, or a list imported from a companion to
 | Mode | What it does |
 |------|-------------|
 | **Topic search** | Autocomplete against OpenAlex's full topic taxonomy (Subfield + Topic levels). Multi-select with OR / AND boolean. Optional **Refine by title** filter. Pre-flight count check before fetching. |
-| **Title search** | Search preprint titles by phrase (OpenAlex `title.search`, stemmed matching). Multi-phrase with OR / AND. **Quick add** presets for regularly used phrases (configured in `constants.js`). Pre-flight count check before fetching. |
+| **Title search** | Search preprint titles by phrase (OpenAlex `title.search`, stemmed matching). Multi-phrase with OR / AND. Load a phrase list from a `.txt` or `.csv` file (or paste). Pre-flight count check before fetching. |
 | **Author search** | Name search with disambiguation card, or direct ORCID lookup. Toggle between repository-only preprints and all works. Optional **Refine by title** filter. |
 | **CSV import** | Accepts flexible CSV column names from companion tools. All rows are imported; up to 25 can be toggled on/off for the search. Topics searched with OR; authors offer a Repository only / All works scope toggle. Optional **Refine by title** filter on both passes. |
 | **Author profiles** | On-demand per result card: institution, career citations, publication count, "publishing since" year, and recent venue history — three API calls, cached for the session. |
@@ -78,18 +78,17 @@ A user-entered key always takes precedence over the build-time env key. The publ
 
 Title-phrase search and topic autocomplete are **10× more expensive** per call than topic/source filtering. A title search uses at least two search-tier calls (pre-flight + fetch). Keep **Refine by title** collapsed when not in use — leftover phrases turn cheap topic queries into search-tier ones.
 
-### Preset title phrases
+### Title phrase lists
 
-Edit `PRESET_TITLE_PHRASES` in `src/constants.js` to add click-to-add shortcuts (shown as **Quick add** in Title mode and **Refine by title**):
+Title mode and **Refine by title** accept a list of phrases loaded from a file or pasted text. The file is read entirely in your browser and never uploaded.
 
-```js
-export const PRESET_TITLE_PHRASES = [
-  'closed loop',
-  { label: 'XC regularizers', phrase: 'Physical exact conditions as regularizers for exchange-correlation in solids and surface chemistry' },
-];
-```
+**Format (`.txt`):** one phrase per line; blank lines and lines starting with `#` are ignored. **CSV:** first column only; an optional header of `phrase`, `phrases`, or `title phrase` is skipped.
 
-Use a plain string for short phrases, or `{ label, phrase }` when the button label should differ from the search text. Restart the dev server after editing.
+**Limits:** up to 15 phrases; each phrase max 150 characters after sanitization (commas, colons, pipes, parentheses, and `"` are removed). If the encoded request URL would exceed ~3.5 KB, the search is blocked with a clear error instead of failing at OpenAlex.
+
+**Per-platform workflow:** one list applies to all selected repositories. Keep a separate file per platform (e.g. `biorxiv-phrases.txt`) and load the right one before searching with that repository alone.
+
+**Example:** [title-phrases.example.txt](https://teowaits.github.io/gem_finder/examples/title-phrases.example.txt) (also linked as **Download example** in the UI). Export the current chips via **Export list**.
 
 ---
 
@@ -99,15 +98,16 @@ Every search mode goes through a single OpenAlex `/works` filter pipeline (`buil
 
 1. **Source verification** — at startup, the hardcoded arXiv and chemRxiv source IDs are verified against the OpenAlex `/sources` endpoint. A non-blocking warning banner appears if either ID has changed.
 2. **Topic autocomplete** — queries the `/topics` and `/subfields` endpoints in parallel, merges results (subfields first), and presents a combined dropdown of up to 10 matches.
-3. **Title-phrase search** — adds an OpenAlex `title.search:` filter clause (stemmed matching; e.g. "closed loop" also matches "closing loops"). Multiple phrases combine with OR (pipe-joined) or AND (separate clauses). Works as a standalone **Title** mode or as **Refine by title** in Topic, Author, and Import modes — one shared `titlePhrases` state, not separate code paths. Result cards show display-only **Title match** tags for phrases found as substrings in the returned title.
+3. **Title-phrase search** — adds an OpenAlex `title.search:` filter clause (stemmed matching; e.g. "closed loop" also matches "closing loops"). Multiple phrases combine with OR (pipe-joined) or AND (separate clauses). Works as a standalone **Title** mode or as **Refine by title** in Topic, Author, and Import modes — one shared `titlePhrases` state, not separate code paths. Result cards show display-only **Title match** tags for phrases found as substrings in the returned title. Phrase lists can be loaded from `.txt`/`.csv` or pasted; nothing is uploaded.
 4. **Pre-flight count check** — before every topic, title, or import fetch, a single `per_page=1` request reads `meta.count`. If the result set exceeds 250 the user is warned; if it is zero a broadening suggestion is shown. Not used in Author mode (naturally bounded by author ID).
 5. **Work fetching** — paginated in batches of 200 with a 60 ms inter-request delay, capped at 250 results. Repository-scoped searches filter `type:preprint` (OpenAlex classifies arXiv/chemRxiv uploads as preprints, not articles). Author-only searches omit the type filter so "All works" can include journal articles; repository-only results are filtered client-side.
 6. **Author disambiguation** — name searches return up to 8 candidates displayed with institution, top topics, and career stats. ORCID input bypasses the card and resolves directly.
 7. **Author profile** — triggered per card on demand. Three sequential API calls fetch the career summary, earliest work date, and recent venue history; results are cached in a session Map.
 8. **CSV import** — flexible column detection accepts headers from multiple companion-tool export formats (`openalex_id`, `OpenAlex ID`, `Open Alex ID`, `Name`, etc.; extra columns ignored). All rows are parsed without a hard cap; up to 25 can be selected via checkboxes (top 25 pre-ticked). Topic rows are fetched with OR (any matching topic area); author rows respect the Repository only / All works scope toggle. Passes are merged and deduplicated by OpenAlex Work ID. Title refinement, when active, narrows both topic and author passes.
 9. **Export** — selected cards are written to two CSVs: a detailed results file and a shared-schema author file compatible with journal-overlap and journal-profile-analyser.
+10. **alphaXiv link** — arXiv result cards include an outbound link to [alphaXiv](https://www.alphaxiv.org) (third-party discussion / AI overview). Very new papers may not appear there yet; the link is still shown when an arXiv ID can be derived.
 
-Title phrases are typed or quick-added each session — there is no CSV import/export for phrases (companion tools have no phrase concept upstream).
+When a preprint is later published, OpenAlex may merge it with the journal version and move the primary location off the repository. Those works then drop out of repository-scoped searches — intended behaviour for finding unpublished work.
 
 ### Practical limits
 
@@ -115,6 +115,8 @@ Title phrases are typed or quick-added each session — there is no CSV import/e
 |-----|-------|
 | Results per search | 250 |
 | Title phrases per search | 15 |
+| Title phrase length | 150 characters |
+| Request URL length guard | ~3,500 characters |
 | Topics / subfields per import | 25 |
 | Authors per import | 25 |
 | OpenAlex paging wall | 10,000 results (50 pages × 200) |
@@ -186,6 +188,7 @@ This tool was built with the assistance of [Claude Sonnet 4.6](https://www.anthr
 
 | Version | Date | Changes |
 |---------|------|---------|
+| **1.4.0** | 2026-12-22 | **alphaXiv link-out** on arXiv result cards; **title phrase list loader** (Load / Paste / Export / Clear) replaces Quick add presets; shared phrase sanitizer strips `"`; request URL length guard |
 | **1.3.0** | 2026-07-31 | **Bring-your-own OpenAlex key** — header settings popover, `localStorage` persistence, `/rate-limit` validation, runtime `setRuntimeApiKey` chokepoint; public GitHub Pages deploy with **no** baked-in key |
 | **1.2.0** | 2026-07-14 | **Title-phrase search** — new Title mode and cross-mode **Refine by title** (OR/AND, stemmed `title.search`, sanitization warnings, result-card match tags); **preset phrases** via `PRESET_TITLE_PHRASES` quick-add; **preprint type fix** (`type:preprint` for repository searches); **OpenAlex API key** support via `VITE_OPENALEX_API_KEY` |
 | **1.1.0** | 2026-04-08 | **CSV import overhaul** — flexible column detection accepts headers from multiple companion-tool formats; no row limit on import; checkbox selection UI (top 25 pre-ticked, 25-item cap enforced live); OR label for topics; Repository only / All works scope toggle for authors |
