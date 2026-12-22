@@ -1,6 +1,6 @@
 # Gem Finder
 
-A browser-based tool for discovering **recent preprints on arXiv and chemRxiv** for editorial acquisition, powered by the [OpenAlex](https://openalex.org) open scholarly metadata API.
+A browser-based tool for discovering **recent preprints on arXiv, chemRxiv, bioRxiv, and medRxiv** for editorial acquisition, powered by the [OpenAlex](https://openalex.org) open scholarly metadata API.
 
 **Live:** [https://teowaits.github.io/gem_finder/](https://teowaits.github.io/gem_finder/)
 
@@ -94,13 +94,13 @@ Title mode and **Refine by title** accept a list of phrases loaded from a file o
 
 ## How It Works
 
-Every search mode goes through a single OpenAlex `/works` filter pipeline (`buildWorksFilter` in `api.js`). arXiv and chemRxiv are `primary_location.source.id` values — Gem Finder never calls those repositories directly. All API calls route through one `withApiKey()` helper; a runtime key (from the UI) or optional local env key is appended there — no per-call-site plumbing.
+Every search mode goes through a single OpenAlex `/works` filter pipeline (`buildWorksFilter` in `api.js`). arXiv, chemRxiv, bioRxiv, and medRxiv are `primary_location.source.id` values — Gem Finder never calls those repositories directly. All API calls route through one `withApiKey()` helper; a runtime key (from the UI) or optional local env key is appended there — no per-call-site plumbing.
 
-1. **Source verification** — at startup, the hardcoded arXiv and chemRxiv source IDs are verified against the OpenAlex `/sources` endpoint. A non-blocking warning banner appears if either ID has changed.
+1. **Source verification** — at startup, the hardcoded source IDs are verified against the OpenAlex `/sources` endpoint (one batched request when possible). A non-blocking warning banner appears if any ID has changed.
 2. **Topic autocomplete** — queries the `/topics` and `/subfields` endpoints in parallel, merges results (subfields first), and presents a combined dropdown of up to 10 matches.
 3. **Title-phrase search** — adds an OpenAlex `title.search:` filter clause (stemmed matching; e.g. "closed loop" also matches "closing loops"). Multiple phrases combine with OR (pipe-joined) or AND (separate clauses). Works as a standalone **Title** mode or as **Refine by title** in Topic, Author, and Import modes — one shared `titlePhrases` state, not separate code paths. Result cards show display-only **Title match** tags for phrases found as substrings in the returned title. Phrase lists can be loaded from `.txt`/`.csv` or pasted; nothing is uploaded.
-4. **Pre-flight count check** — before every topic, title, or import fetch, a single `per_page=1` request reads `meta.count`. If the result set exceeds 250 the user is warned; if it is zero a broadening suggestion is shown. Not used in Author mode (naturally bounded by author ID).
-5. **Work fetching** — paginated in batches of 200 with a 60 ms inter-request delay, capped at 250 results. Repository-scoped searches filter `type:preprint` (OpenAlex classifies arXiv/chemRxiv uploads as preprints, not articles). Author-only searches omit the type filter so "All works" can include journal articles; repository-only results are filtered client-side.
+4. **Pre-flight count check** — before every topic, title, or import fetch, a single `per_page=1` request reads `meta.count`. If the result set exceeds 250 the user is warned that results are the **newest 250 of N**; if it is zero a broadening suggestion is shown. Not used in Author mode (naturally bounded by author ID). Broad bioRxiv windows hit the cap more often (~800 works/week).
+5. **Work fetching** — paginated in batches of 200 with a 60 ms inter-request delay, capped at 250 results (newest first). Repository-scoped searches filter `type:preprint` (OpenAlex classifies repository uploads as preprints, not articles). Author-only searches omit the type filter so "All works" can include journal articles; repository-only results are filtered client-side.
 6. **Author disambiguation** — name searches return up to 8 candidates displayed with institution, top topics, and career stats. ORCID input bypasses the card and resolves directly.
 7. **Author profile** — triggered per card on demand. Three sequential API calls fetch the career summary, earliest work date, and recent venue history; results are cached in a session Map.
 8. **CSV import** — flexible column detection accepts headers from multiple companion-tool export formats (`openalex_id`, `OpenAlex ID`, `Open Alex ID`, `Name`, etc.; extra columns ignored). All rows are parsed without a hard cap; up to 25 can be selected via checkboxes (top 25 pre-ticked). Topic rows are fetched with OR (any matching topic area); author rows respect the Repository only / All works scope toggle. Passes are merged and deduplicated by OpenAlex Work ID. Title refinement, when active, narrows both topic and author passes.
@@ -109,11 +109,13 @@ Every search mode goes through a single OpenAlex `/works` filter pipeline (`buil
 
 When a preprint is later published, OpenAlex may merge it with the journal version and move the primary location off the repository. Those works then drop out of repository-scoped searches — intended behaviour for finding unpublished work.
 
+**DOI prefixes:** arXiv `10.48550`, chemRxiv `10.26434`, bioRxiv/medRxiv `10.1101` (legacy) and `10.64898` (since December 2025). The `10.1101` prefix is also used by Cold Spring Harbor journals; the green status indicator requires both a preprint DOI prefix and `source.type === 'repository'`.
+
 ### Practical limits
 
 | Cap | Value |
 |-----|-------|
-| Results per search | 250 |
+| Results per search | 250 (newest first) |
 | Title phrases per search | 15 |
 | Title phrase length | 150 characters |
 | Request URL length guard | ~3,500 characters |
@@ -188,6 +190,7 @@ This tool was built with the assistance of [Claude Sonnet 4.6](https://www.anthr
 
 | Version | Date | Changes |
 |---------|------|---------|
+| **1.5.0** | 2026-12-22 | **bioRxiv and medRxiv** — selectable repositories (default still arXiv + chemRxiv); array DOI prefixes including `10.64898`; batched startup source verification; custom-range note for pre-December-2025 bio/med dates; clearer “newest 250 of N” pre-flight wording |
 | **1.4.0** | 2026-12-22 | **alphaXiv link-out** on arXiv result cards; **title phrase list loader** (Load / Paste / Export / Clear) replaces Quick add presets; shared phrase sanitizer strips `"`; request URL length guard |
 | **1.3.0** | 2026-07-31 | **Bring-your-own OpenAlex key** — header settings popover, `localStorage` persistence, `/rate-limit` validation, runtime `setRuntimeApiKey` chokepoint; public GitHub Pages deploy with **no** baked-in key |
 | **1.2.0** | 2026-07-14 | **Title-phrase search** — new Title mode and cross-mode **Refine by title** (OR/AND, stemmed `title.search`, sanitization warnings, result-card match tags); **preset phrases** via `PRESET_TITLE_PHRASES` quick-add; **preprint type fix** (`type:preprint` for repository searches); **OpenAlex API key** support via `VITE_OPENALEX_API_KEY` |

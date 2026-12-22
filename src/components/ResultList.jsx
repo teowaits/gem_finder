@@ -405,8 +405,8 @@ export default function ResultList({
         {/* Preflight warning */}
         {showPreflightWarn && (
           <div style={s.warnBanner}>
-            Found {preflightCount.toLocaleString()} results — showing the first {RESULTS_CAP}.
-            {' '}Consider using a more specific topic or narrowing the time window.
+            Found {preflightCount.toLocaleString()} results — showing the newest {RESULTS_CAP} of {preflightCount.toLocaleString()}.
+            {' '}Consider using a more specific topic, title phrases, or narrowing the time window.
           </div>
         )}
 
@@ -428,9 +428,9 @@ export default function ResultList({
         {showIdle && (
           <div style={s.landing}>
             <p style={s.landingDesc}>
-              Gem Finder surfaces recent preprints from arXiv and chemRxiv for editorial
-              discovery. Search by topic, author, or import a list from companion tools
-              to identify authors to invite for submission.
+              Gem Finder surfaces recent preprints from arXiv, chemRxiv, bioRxiv, and
+              medRxiv for editorial discovery. Search by topic, author, or import a list
+              from companion tools to identify authors to invite for submission.
             </p>
 
             {searchMode === 'topic' && onExampleClick && (

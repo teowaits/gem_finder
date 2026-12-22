@@ -24,10 +24,12 @@ export const FONTS = {
 };
 
 // ─── OpenAlex source IDs ──────────────────────────────────────────────────────
-// Verify at startup via GET /sources/{id} — display_name must contain SOURCE_NAME_MATCH.
+// Verify at startup via GET /sources — display_name must contain SOURCE_NAME_MATCH.
 export const SOURCE_IDS = {
   arxiv:    'S4306400194',
   chemrxiv: 'S4393918830',  // verified 2026-04-07 — 58,596 works
+  biorxiv:  'S4306402567',  // verified 2026-12-22
+  medrxiv:  'S3005729997',  // verified 2026-12-22
 };
 
 // Canonical substrings used for loose display_name verification.
@@ -35,19 +37,33 @@ export const SOURCE_IDS = {
 export const SOURCE_NAME_MATCH = {
   arxiv:    'arxiv',
   chemrxiv: 'chemrxiv',
+  biorxiv:  'biorxiv',
+  medrxiv:  'medrxiv',
 };
 
 // UI labels and verification-banner names (keys match SOURCE_IDS).
 export const SOURCE_LABELS = {
   arxiv:    'arXiv',
   chemrxiv: 'chemRxiv',
+  biorxiv:  'bioRxiv',
+  medrxiv:  'medRxiv',
 };
 
 // ─── DOI prefixes ─────────────────────────────────────────────────────────────
+// Values are arrays — a work matches if its DOI starts with any listed prefix.
+// bioRxiv/medRxiv: since 2025-12-01 new preprints use 10.64898; older keep 10.1101.
+// Both servers share both prefixes. 10.1101 is also used by Cold Spring Harbor
+// journals, so prefix alone never proves "preprint" (status green also requires
+// source.type === 'repository').
 export const DOI_PREFIXES = {
-  arxiv:    '10.48550',
-  chemrxiv: '10.26434',
+  arxiv:    ['10.48550'],
+  chemrxiv: ['10.26434'],
+  biorxiv:  ['10.1101', '10.64898'],
+  medrxiv:  ['10.1101', '10.64898'],
 };
+
+// First date of the openRxiv DOI prefix for bioRxiv/medRxiv.
+export const BIO_PREFIX_SWITCH_DATE = '2025-12-01';
 
 // ─── Time window options ──────────────────────────────────────────────────────
 export const TIME_WINDOWS = [

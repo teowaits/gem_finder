@@ -185,29 +185,67 @@ function buildWorksRequestUrl(filter, { perPage = 200, page = 1, select = SELECT
 // ─── Startup verification ─────────────────────────────────────────────────────
 
 /**
- * Verifies that the hardcoded source IDs still resolve to the expected
- * display_name values. Non-blocking — callers show a warning banner.
+ * Verifies that hardcoded source IDs still resolve to the expected display_name
+ * values. Prefers one batched /sources request; falls back to per-ID lookups.
+ * Non-blocking — callers show a warning banner. Never throws.
  *
  * @returns {Promise<string|null>}  Warning string, or null if all IDs are valid.
  */
 export async function verifySourceIds() {
+  const entries = Object.entries(SOURCE_IDS);
+  let results = null;
+  try {
+    // Batch: filter=openalex:S1|S2|… (tested live; plain filter=id: is rejected)
+    const ids = entries.map(([, id]) => id).join('|');
+    const data = await apiFetch(
+      `${OPENALEX_BASE}/sources?filter=openalex:${ids}&select=id,display_name&per_page=${entries.length}`
+    );
+    results = data.results ?? [];
+  } catch {
+    // Batch rejected or failed — fall back to individual lookups below
+    results = null;
+  }
+
   const warnings = [];
 
-  for (const [key, id] of Object.entries(SOURCE_IDS)) {
-    try {
-      const data = await apiFetch(
-        `${OPENALEX_BASE}/sources/${id}?select=id,display_name`
-      );
-      const nameOk = data.display_name?.toLowerCase().includes(SOURCE_NAME_MATCH[key]);
+  if (results) {
+    const found = new Map();
+    for (const src of results) {
+      const shortId = (src.id ?? '').replace('https://openalex.org/', '');
+      found.set(shortId, src);
+    }
+    for (const [key, id] of entries) {
+      const src = found.get(id);
+      if (!src) {
+        warnings.push(
+          `Could not verify ${SOURCE_LABELS[key] ?? key} source ID (${id})`
+        );
+        continue;
+      }
+      const nameOk = src.display_name?.toLowerCase().includes(SOURCE_NAME_MATCH[key]);
       if (!nameOk) {
         warnings.push(
-          `${SOURCE_LABELS[key] ?? key} source ID may have changed (got "${data.display_name}")`
+          `${SOURCE_LABELS[key] ?? key} source ID may have changed (got "${src.display_name}")`
         );
       }
-    } catch {
-      warnings.push(
-        `Could not verify ${SOURCE_LABELS[key] ?? key} source ID (${id})`
-      );
+    }
+  } else {
+    for (const [key, id] of entries) {
+      try {
+        const data = await apiFetch(
+          `${OPENALEX_BASE}/sources/${id}?select=id,display_name`
+        );
+        const nameOk = data.display_name?.toLowerCase().includes(SOURCE_NAME_MATCH[key]);
+        if (!nameOk) {
+          warnings.push(
+            `${SOURCE_LABELS[key] ?? key} source ID may have changed (got "${data.display_name}")`
+          );
+        }
+      } catch {
+        warnings.push(
+          `Could not verify ${SOURCE_LABELS[key] ?? key} source ID (${id})`
+        );
+      }
     }
   }
 

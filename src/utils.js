@@ -41,16 +41,22 @@ export function reconstructAbstract(abstractInvertedIndex) {
 
 /**
  * Returns true if the DOI belongs to a known preprint server.
+ * DOI_PREFIXES values are arrays. Note: 10.1101 is also used by non-preprint
+ * Cold Spring Harbor journals — prefix alone does not prove "preprint". Safe
+ * only because computeStatusIndicator's green branch also requires
+ * source.type === 'repository'.
  * @param {string|null} doi
  * @returns {boolean}
  */
 export function isPreprintDoi(doi) {
   if (!doi) return false;
   const normalised = doi.replace(/^https?:\/\/doi\.org\//i, '');
-  return (
-    normalised.startsWith(DOI_PREFIXES.arxiv) ||
-    normalised.startsWith(DOI_PREFIXES.chemrxiv)
-  );
+  for (const prefixes of Object.values(DOI_PREFIXES)) {
+    for (const prefix of prefixes) {
+      if (normalised.startsWith(prefix)) return true;
+    }
+  }
+  return false;
 }
 
 /**

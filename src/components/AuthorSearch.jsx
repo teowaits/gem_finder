@@ -228,7 +228,7 @@ export default function AuthorSearch({
             {
               value: false,
               label: 'Repository only',
-              hint: 'Preprints on arXiv, chemRxiv, etc.',
+              hint: 'Preprints on arXiv, chemRxiv, bioRxiv, medRxiv, etc.',
             },
             {
               value: true,

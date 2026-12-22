@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { COLORS, FONTS, SOURCE_IDS, RESULTS_CAP } from './constants.js';
+import { COLORS, FONTS, SOURCE_IDS, SOURCE_LABELS, RESULTS_CAP } from './constants.js';
 import {
   verifySourceIds,
   preflightCount as apiFetchPreflightCount,
@@ -25,7 +25,10 @@ function isAuthOrBudgetError(msg) {
 export default function App() {
   // ─── Search configuration ──────────────────────────────────────────────────
   const [searchMode, setSearchMode]     = useState('topic');   // 'topic'|'author'|'import'|'title'
-  const [repositories, setRepositories] = useState({ arxiv: true, chemrxiv: true });
+  // Default: arXiv + chemRxiv (bioRxiv/medRxiv off until the user opts in)
+  const [repositories, setRepositories] = useState(() =>
+    Object.fromEntries(Object.keys(SOURCE_IDS).map(k => [k, k === 'arxiv' || k === 'chemrxiv']))
+  );
   const [timeWindow, setTimeWindow]     = useState('2w');      // '1w'|'2w'|'1m'|'3m'|'custom'
   const [customFrom, setCustomFrom]     = useState(null);      // ISO string | null
 
@@ -593,7 +596,9 @@ export default function App() {
           <span style={s.headerTitle}>Gem Finder</span>
         </div>
         <div style={s.headerRight}>
-          <span style={s.headerMeta}>arXiv · chemRxiv</span>
+          <span style={s.headerMeta}>
+            {Object.keys(SOURCE_IDS).map(k => SOURCE_LABELS[k]).join(' · ')}
+          </span>
           <ApiKeySettings
             userApiKey={userApiKey}
             setUserApiKey={setUserApiKey}

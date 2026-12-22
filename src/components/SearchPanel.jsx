@@ -1,9 +1,18 @@
 import React, { useState } from 'react';
-import { COLORS, FONTS, TIME_WINDOWS } from '../constants.js';
+import {
+  COLORS,
+  FONTS,
+  TIME_WINDOWS,
+  SOURCE_IDS,
+  SOURCE_LABELS,
+  BIO_PREFIX_SWITCH_DATE,
+} from '../constants.js';
 import TopicSearch from './TopicSearch.jsx';
 import AuthorSearch from './AuthorSearch.jsx';
 import CsvImport from './CsvImport.jsx';
 import TitlePhraseInput from './TitlePhraseInput.jsx';
+
+const REPO_KEYS = Object.keys(SOURCE_IDS);
 
 /**
  * Left panel — mode tabs, mode-specific search UI, repository toggles,
@@ -34,8 +43,14 @@ export default function SearchPanel({
   const isSearching = phase === 'preflight' || phase === 'running';
   const disabled    = isSearching;
 
+  const hasRepo = REPO_KEYS.some(key => repositories[key]);
+  const showBioPrefixNote =
+    timeWindow === 'custom' &&
+    customFrom &&
+    customFrom < BIO_PREFIX_SWITCH_DATE &&
+    (repositories.biorxiv || repositories.medrxiv);
+
   const canSearch = (() => {
-    const hasRepo = repositories.arxiv || repositories.chemrxiv;
     if (searchMode === 'title') return hasRepo && titlePhrases.length > 0;
     if (!hasRepo) return false;
     if (searchMode === 'topic')  return selectedTopics.length > 0;
@@ -316,23 +331,20 @@ export default function SearchPanel({
 
         <div style={s.divider} />
 
-        {/* Repository checkboxes */}
+        {/* Repository checkboxes — driven by SOURCE_IDS key order */}
         <span style={s.sectionLabel}>Repositories</span>
-        {[
-          { key: 'arxiv',    label: 'arXiv' },
-          { key: 'chemrxiv', label: 'chemRxiv' },
-        ].map(({ key, label }) => (
+        {REPO_KEYS.map(key => (
           <label key={key} style={s.checkLabel}>
             <input
               type="checkbox"
-              checked={repositories[key]}
+              checked={Boolean(repositories[key])}
               onChange={() => {
                 if (!disabled) setRepositories(prev => ({ ...prev, [key]: !prev[key] }));
               }}
               disabled={disabled}
               style={{ accentColor: COLORS.blue, cursor: disabled ? 'not-allowed' : 'pointer', width: 13, height: 13 }}
             />
-            <span style={s.checkLabelText}>{label}</span>
+            <span style={s.checkLabelText}>{SOURCE_LABELS[key] ?? key}</span>
           </label>
         ))}
 
@@ -364,6 +376,19 @@ export default function SearchPanel({
             placeholder="From date"
             style={s.customDateInput}
           />
+        )}
+
+        {showBioPrefixNote && (
+          <p style={{
+            margin: '8px 0 0',
+            fontSize: 10,
+            color: COLORS.amberLight,
+            fontFamily: FONTS.sans,
+            lineHeight: 1.45,
+          }}>
+            Gem Finder targets recent preprints. bioRxiv/medRxiv records before
+            December 2025 use an older DOI prefix and have not been specifically tested.
+          </p>
         )}
       </div>
 
